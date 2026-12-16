@@ -9,14 +9,13 @@ DECLARE @r TABLE (rb int IDENTITY(1,1), provjera varchar(60), rezultat nvarchar(
 
 -- Prava baza, samo čitanje: šta je vezano za fakture 3000 s gotovinom iz 2026.
 INSERT INTO @r (provjera, rezultat)
-SELECT 'prava baza: gotovinske fakture',
-       CONCAT('ukupno=', COUNT(*),
-              '; red u naplati=', SUM(CASE WHEN EXISTS (SELECT 1 FROM WINGSMEDIA.dbo.tHE_MoveCash c WITH (NOLOCK) WHERE c.acKey = m.acKey) THEN 1 ELSE 0 END),
-              '; red u blagajni=', SUM(CASE WHEN EXISTS (SELECT 1 FROM WINGSMEDIA.dbo.tHE_CashRegItem b WITH (NOLOCK) WHERE b.acLnkKey = m.acKey) THEN 1 ELSE 0 END),
-              '; fiskalni zapis=', SUM(CASE WHEN EXISTS (SELECT 1 FROM WINGSMEDIA.dbo.tHE_MoveFiscalisation f WITH (NOLOCK) WHERE f.acKey = m.acKey) THEN 1 ELSE 0 END),
-              '; proknjizeno=', SUM(CASE WHEN m.acPosted = 'T' THEN 1 ELSE 0 END))
-FROM WINGSMEDIA.dbo.tHE_Move m WITH (NOLOCK)
-WHERE m.acDocType = '3000' AND m.acVerifyStatus = 'P' AND m.adDateInv >= '20260101' AND m.acPayMethod = '1';
+SELECT 'prava baza: gotovinske fakture', CONCAT('ukupno=', COUNT(*), '; red u naplati=', SUM(x.naplata), '; red u blagajni=', SUM(x.blagajna), '; fiskalni zapis=', SUM(x.fiskal), '; proknjizeno=', SUM(x.knjizeno))
+FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM WINGSMEDIA.dbo.tHE_MoveCash c WITH (NOLOCK) WHERE c.acKey = m.acKey) THEN 1 ELSE 0 END AS naplata,
+             CASE WHEN EXISTS (SELECT 1 FROM WINGSMEDIA.dbo.tHE_CashRegItem b WITH (NOLOCK) WHERE b.acLnkKey = m.acKey) THEN 1 ELSE 0 END AS blagajna,
+             CASE WHEN EXISTS (SELECT 1 FROM WINGSMEDIA.dbo.tHE_MoveFiscalisation f WITH (NOLOCK) WHERE f.acKey = m.acKey) THEN 1 ELSE 0 END AS fiskal,
+             CASE WHEN m.acPosted = 'T' THEN 1 ELSE 0 END AS knjizeno
+      FROM WINGSMEDIA.dbo.tHE_Move m WITH (NOLOCK)
+      WHERE m.acDocType = '3000' AND m.acVerifyStatus = 'P' AND m.adDateInv >= '20260101' AND m.acPayMethod = '1') x;
 
 INSERT INTO @r (provjera, rezultat)
 SELECT 'okidac na tHE_Move', CONCAT(t.name, CASE WHEN t.is_disabled = 1 THEN ' (iskljucen)' ELSE '' END)
@@ -25,7 +24,7 @@ FROM sys.triggers t WHERE t.parent_id = OBJECT_ID('dbo.tHE_Move');
 -- Probna baza: posljednja potvrđena gotovinska faktura
 DECLARE @k char(13), @pre xml, @posle xml;
 SELECT TOP (1) @k = m.acKey FROM dbo.tHE_Move m WHERE m.acDocType = '3000' AND m.acVerifyStatus = 'P' AND m.acPayMethod = '1' ORDER BY m.adDateInv DESC, m.acKey DESC;
-INSERT INTO @r (provjera, rezultat) VALUES ('probna baza: faktura', ISNULL(@k, 'nema nijedne gotovinske fakture'));
+INSERT INTO @r (provjera, rezultat) VALUES ('probna baza: faktura', COALESCE(@k, 'nema nijedne gotovinske fakture'));
 
 IF @k IS NOT NULL
 BEGIN
