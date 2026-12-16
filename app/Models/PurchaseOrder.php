@@ -23,6 +23,7 @@ class PurchaseOrder extends Model
             'ordered_on' => 'date',
             'expected_on' => 'date',
             'total_amount' => 'decimal:4',
+            'cash_schedule' => 'array',
         ];
     }
 

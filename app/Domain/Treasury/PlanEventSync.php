@@ -30,6 +30,7 @@ class PlanEventSync
     /** @return array{created: int, updated: int, realized: int, cancelled: int} */
     public function sync(Organization $organization, Carbon $today): array
     {
+        $orders = app(\App\Domain\Purchasing\OrderPlanSync::class)->sync($organization, $today);
         $today = $today->copy()->startOfDay();
         $stats = ['created' => 0, 'updated' => 0, 'realized' => 0, 'cancelled' => 0];
 
@@ -89,6 +90,8 @@ class PlanEventSync
                 $stats['created']++;
             }
         }
+
+        $stats['orders'] = $orders;
 
         return $stats;
     }

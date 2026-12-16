@@ -89,6 +89,21 @@ class ForecastEngine
             ];
         }
 
+        // Simulirani događaji s predznakom (nabavka: avans, ostatak, uvozni troškovi, povrat PDV-a).
+        foreach (($options['extra_events'] ?? []) as $extra) {
+            if (! isset($accountInfo[$extra['bank_account_id']])) {
+                $warnings[] = 'Simulirani događaj na nepoznat račun '.$extra['bank_account_id'];
+
+                continue;
+            }
+            $events[] = [
+                'id' => null, 'title' => $extra['title'] ?? 'Simulacija', 'kind' => 'simulation',
+                'amount' => Money::round((string) $extra['amount'], 4), 'currency' => $accountInfo[$extra['bank_account_id']]['currency'],
+                'date' => Carbon::parse($extra['date'])->toDateString(), 'bank_account_id' => (int) $extra['bank_account_id'],
+                'certainty' => $extra['certainty'] ?? 'confirmed', 'is_probable' => false, 'partner_id' => null, 'source_type' => 'simulation', 'source_id' => null, 'days_overdue' => 0,
+            ];
+        }
+
         $byDay = [];
         foreach ($events as $event) {
             $byDay[$event['date']][$event['bank_account_id']][] = $event;

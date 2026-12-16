@@ -37,3 +37,9 @@
 - Porezi (`/porezi`, pravo `tax.view`, potvrda `tax.confirm` za knjigovođu i direktora): tabele `tax_rules` (stopa, fiksna akontacija, dan i mjesec dospijeća, važi od) i `tax_obligations` (procjena + osnova, potvrda, status estimated/confirmed/refund/paid). Podrazumijevano: PDV 17 % do 10. u mjesecu, akontacija do 10. (iznos nepoznat dok ga knjigovođa ne unese), godišnji do 31.3. `tax:sync` 06:20 dnevno i pri otvaranju ekrana. Fakture bez PDV polja ili kursa se broje i prijavljuju, ne pretpostavlja se stopa.
 - PANTHEON: `ErpInvoiceMapper` za `invoice_in`, `invoice_out`, `open_item`; zapis bez partnera ili nepotpun čeka kao `pending`. Dokumentovan ugovor kolona za šest `wf.*` pogleda.
 - Testovi: 174 (173 prolazi, 1 preskočen).
+
+## 16.12.2026 – ciklus 6
+- Nabavka (`/nabavka`, prava `purchasing.view` / `purchasing.edit`): `ProformaSimulator` razdvaja nabavni trošak (roba + prevoz + carina + špedicija) od novca potrebnog za uvoz (+ uvozni PDV koji se vraća kao procijenjeni priliv). Varijante: redovna, smanjena (pola, po pakovanju), odgođena (+30 dana), bez kupovine; za svaku projekcija kroz `ForecastEngine` (nova opcija `extra_events` sa predznakom) daje najniže raspoloživo, datum, prvi dan ispod rezerve, potreban kredit i kamatu. Količina koja staje u budžet poštuje MOQ i pakovanje; upozorenje na prijem poslije sezone.
+- Narudžbe: `OrderPlanSync` (poziva se iz `PlanEventSync`) stavlja nefakturisani dio otvorene narudžbe u plan po `cash_schedule` (avans, ostatak) kao vjerovatan odliv; vezana faktura smanjuje, prijem cijele narudžbe realizuje. Tabela `purchase_simulations`; `purchase_orders` dobija `cash_schedule`, `note`, `created_by`.
+- Ulaz brojeva: mašinski zapis (tačno 4 decimale) se uzima doslovno, korisnički kroz `Money::parse`; kurs uvijek s decimalnom tačkom ili zarezom.
+- Testovi: 179 (178 prolazi, 1 preskočen).

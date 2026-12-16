@@ -33,7 +33,8 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 - ✅ Naplata: ekran Naplata s razredima kašnjenja (nedospjelo, 1–15, 16–30, 31–60, 61–90, >90) po valuti i kupcu, limit i vrsta kupca, obećana uplata po fakturi, istorija kašnjenja, prodaja vidi samo svoje kupce; kontrole za prekršeno obećanje i kupca preko limita
 - ✅ Porezi: ekran Porezi s kalendarom (PDV po mjesecu iz faktura: izlazni − ulazni, akontacija iz pravila, godišnji porez), pravila s datumom važenja, potvrda knjigovođe, plaćeno; obaveze ulaze u plan 13 sedmica kao odlivi (povrat kao procijenjeni priliv); kontrole za nepoznat i nepotvrđen iznos
 - ✅ PANTHEON: mapiranje ulaznih i izlaznih faktura i otvorenih stavki iz `wf.*` pogleda (nova faktura ulazi, postojeća se povezuje, razlika ostaje na Kontrolama); kolone pogleda su ugovor u docs/PANTHEON.md §3
-- ⬜ Nabavka i zalihe, simulator proforme, vezivanje narudžbi
+- ✅ Nabavka: ekran Nabavka sa simulatorom proforme (roba, popust, kurs, avans i ostatak, prevoz, carina, špedicija, uvozni PDV s povratom, kursni rizik, kamata, MOQ i pakovanje, sezona, budžet) i četiri varijante s najnižim saldom, datumom, potrebnim kreditom i količinom koja staje u budžet; sačuvane simulacije; narudžba iz varijante; nefakturisane narudžbe u planu kao vjerovatan odliv po rasporedu novca; vezivanje faktura i prijema umanjuje plan
+- ⬜ Zalihe (Komoran/Sync, webshopovi), starost zaliha, X Express
 ## Faza 3 – profitabilnost
 ## Faza 4 – Brain, AI, MCP
 
