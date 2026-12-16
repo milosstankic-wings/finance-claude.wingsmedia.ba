@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  */
 class PackageIngest
 {
-    public function __construct(private readonly ErpMapper $mapper) {}
+    public function __construct(private readonly ErpMapper $mapper, private readonly MissingInErp $missing) {}
 
     /** @return array{package: ErpPackage, status: string, new_records: int, skipped_records: int} */
     public function ingest(ErpSource $source, array $package): array
@@ -67,6 +67,11 @@ class PackageIngest
 
             if ($new > 0) {
                 $this->retryPending($source, $pkg);
+            }
+
+            // Zakašnjeli stariji spisak se ne poredi: ne zna za fakture koje su stigle poslije njega.
+            if (isset($package['full_list']) && $package['sequence'] > $source->last_sequence) {
+                $this->missing->compare($source, $package['full_list']['entity'], $package['full_list']['ids']);
             }
 
             $gap = $package['sequence'] > $source->last_sequence + 1 && $source->last_sequence > 0;

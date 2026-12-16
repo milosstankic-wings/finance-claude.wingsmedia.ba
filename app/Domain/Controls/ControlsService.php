@@ -244,9 +244,23 @@ class ControlsService
                 $items[] = new ControlItem('credit_unused', 'warn', 'Neraspoređeno odobrenje', sprintf('%s (%s): neraspoređeno %s. Faktura je već plaćena ili odobrenje nije vezano ni na jednu.', $credit->number, $credit->partner?->name, Money::format($unused, $credit->currency)), route('invoices.show', $credit), 'Provjeri šta se s kupcem ili dobavljačem dogovorilo');
             }
         }
+        // 15. Fakture iz ERP-a koje čekaju (najčešće partner koji nije u pogledu): bez ovoga niko ne bi znao da nedostaju
+        $latestErp = \App\Models\ErpRecord::whereIn('entity', ['invoice_in', 'invoice_out'])->whereIn('erp_source_id', \App\Models\ErpSource::where('organization_id', $orgId)->select('id'))->selectRaw('MAX(id)')->groupBy('erp_source_id', 'entity', 'source_id');
+        $waiting = \App\Models\ErpRecord::whereIn('id', $latestErp)->where('map_status', 'pending')->orderBy('id')->get();
+        if ($waiting->isNotEmpty()) {
+            $items[] = new ControlItem('erp_pending', 'warn', 'Faktura iz PANTHEON-a čeka', sprintf('%d nije ušlo u aplikaciju jer nedostaje partner, broj ili iznos: %s.', $waiting->count(), $waiting->take(5)->map(fn ($r) => $r->payload['number'] ?? 'ID '.$r->source_id)->implode(', ').($waiting->count() > 5 ? '…' : '')), null, 'Dopuni partnera na dokumentu u PANTHEON-u');
+        }
         $erp = ErpDiscrepancy::where('status', 'open')->orderByDesc('created_at')->limit(50)->get();
         foreach ($erp as $e) {
-            $items[] = new ControlItem('erp_discrepancy', 'warn', 'Razlika prema PANTHEON-u', sprintf('%s #%s, polje %s: u aplikaciji „%s“, u ERP-u „%s“.', class_basename($e->subject_type ?? 'zapis'), $e->subject_id, $e->field, $e->app_value, $e->erp_value), null, 'Riješi: ko je u pravu');
+            if ($e->field === \App\Domain\Erp\MissingInErp::FIELD) {
+                $gone = Invoice::with('partner')->where('organization_id', $orgId)->whereNotIn('status', InvoiceStatus::CLOSED)->find($e->subject_id);
+                if ($gone) {
+                    $items[] = new ControlItem('erp_deleted', 'bad', 'Fakture nema više u PANTHEON-u', sprintf('%s (%s), %s: obrisana je ili vraćena u nepotvrđeno. U aplikaciji se i dalje računa dok je ne storniraš.', $gone->number, $gone->partner?->name, Money::format($gone->gross_amount, $gone->currency)), route('invoices.show', $gone), 'Provjeri i storniraj');
+                }
+
+                continue;
+            }
+            $items[] = new ControlItem('erp_discrepancy', 'warn', 'Razlika prema PANTHEON-u', sprintf('%s #%s, polje %s: u aplikaciji „%s“, u ERP-u „%s“.', class_basename($e->subject_type ?? 'zapis'), $e->subject_id, $e->field, $e->app_value, $e->erp_value), $e->subject_type === Invoice::class ? route('invoices.show', $e->subject_id) : null, 'Riješi: ko je u pravu');
         }
         foreach (IntegrationHealth::where('status', '!=', 'ok')->get() as $h) {
             $items[] = new ControlItem('integration', $h->status === 'error' ? 'bad' : 'warn', 'Integracija', sprintf('%s: %s (%s)', $h->integration, $h->message ?? $h->status, $h->last_success_at ? 'posljednji uspjeh '.$h->last_success_at->format('d.m.Y H:i') : 'nikad uspješno'), route('today'), 'Provjeri konektor');

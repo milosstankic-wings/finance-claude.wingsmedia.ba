@@ -20,6 +20,7 @@ namespace App\Domain\Erp;
  *       "payload": { ... }                         // polja prema mapi u docs/PANTHEON.md, nepoznato se izostavlja (ne šalje se nula)
  *     }
  *   ],
+ *   "full_list": { "entity": "invoice_out", "ids": ["1", "2"] },   // opciono: svi ID-evi koje pogled trenutno vraća, za otkrivanje obrisanih
  *   "checksums": { "partner": "sha256 nad sortiranim source_id+checksum" }   // opciono, za periodično poređenje
  * }
  *
@@ -54,6 +55,9 @@ final class PackageFormat
         foreach ($package['records'] ?? [] as $r) {
             $parts[] = ($r['entity'] ?? '').'|'.($r['source_id'] ?? '').'|'.self::recordChecksum($r);
         }
+        if (isset($package['full_list'])) {
+            $parts[] = 'full_list|'.json_encode($package['full_list']);
+        }
         sort($parts);
 
         return hash('sha256', implode("\n", $parts));
@@ -86,6 +90,14 @@ final class PackageFormat
                         $errors[] = "Zapis $i: payload mora biti objekat.";
                     }
                 }
+            }
+        }
+
+        if (isset($package['full_list'])) {
+            $list = $package['full_list'];
+            if (! is_array($list) || ! isset(MissingInErp::DIRECTIONS[$list['entity'] ?? '']) || ! is_array($list['ids'] ?? null) || ! array_is_list($list['ids'])
+                || array_filter($list['ids'], fn ($id) => ! is_scalar($id) || (string) $id === '') !== []) {
+                $errors[] = "'full_list' mora imati entitet faktura i listu ID-eva.";
             }
         }
 

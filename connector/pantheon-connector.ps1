@@ -17,11 +17,12 @@ $ErrorActionPreference = 'Stop'
 $cfg = Get-Content -Raw -Encoding UTF8 $ConfigPath | ConvertFrom-Json
 $statePath = Join-Path $PSScriptRoot 'state.json'
 # Stanje je običan rječnik: Add-Member nad hashtable se u PowerShellu 5.1 ne snimi u JSON.
-$state = @{ sequence = 0; watermarks = @{} }
+$state = @{ sequence = 0; watermarks = @{}; lists = @{} }
 if (Test-Path $statePath) {
     $saved = Get-Content -Raw -Encoding UTF8 $statePath | ConvertFrom-Json
     $state.sequence = [int]$saved.sequence
     foreach ($p in $saved.watermarks.PSObject.Properties) { $state.watermarks[$p.Name] = [string]$p.Value }
+    if ($saved.lists) { foreach ($p in $saved.lists.PSObject.Properties) { $state.lists[$p.Name] = [string]$p.Value } }
 }
 $batchSize = if ($cfg.batch_size) { [int]$cfg.batch_size } else { 500 }
 $overlap = if ($null -ne $cfg.overlap_minutes) { [int]$cfg.overlap_minutes } else { 10 }
@@ -31,10 +32,14 @@ $inv = [Globalization.CultureInfo]::InvariantCulture
 $logPath = Join-Path $PSScriptRoot 'connector.log'
 
 function Write-Log([string]$msg) {
+    if ((Test-Path $logPath) -and (Get-Item $logPath).Length -gt 5MB) { Move-Item $logPath "$logPath.1" -Force }
     $line = "{0:yyyy-MM-dd HH:mm:ss} {1}" -f (Get-Date), $msg
     Add-Content -Path $logPath -Value $line -Encoding UTF8
     Write-Host $line
 }
+
+# Zakazani zadatak nema prozor: bez ovoga se greška nigdje ne bi vidjela.
+trap { Write-Log "GREŠKA: $($_.Exception.Message)"; exit 1 }
 
 function Get-Rows([string]$sql, [hashtable]$params) {
     $conn = New-Object System.Data.SqlClient.SqlConnection $cfg.sql.connection_string
@@ -72,19 +77,20 @@ function Save-State {
     Move-Item -Path $tmp -Destination $statePath -Force
 }
 
-function Send-Package($records) {
+function Send-Package($records, $fullList) {
     $sequence = [int]$state.sequence + 1
     $package = [ordered]@{
         source       = $cfg.source
         package_id   = ('{0:yyyyMMddTHHmmssZ}-{1:D6}' -f (Get-Date).ToUniversalTime(), $sequence)
         sequence     = $sequence
         generated_at = (Get-Date).ToString('o')
-        records      = @($records)
+        records      = @($records | Where-Object { $null -ne $_ })
     }
+    if ($fullList) { $package['full_list'] = $fullList }
     $body = $package | ConvertTo-Json -Depth 8 -Compress
     if ($DryRun) {
         $body | Out-File (Join-Path $PSScriptRoot 'last-package.json') -Encoding UTF8
-        Write-Log "DryRun: paket sa $(@($records).Count) zapisa nije poslat."
+        Write-Log "DryRun: paket sa $($package.records.Count) zapisa nije poslat."
         return
     }
     $ts = (Get-Date).ToUniversalTime().ToString('o')
@@ -139,4 +145,18 @@ foreach ($ent in $cfg.entities) {
         if ($rows.Count -lt $batchSize) { break }
     }
     Write-Log "$($ent.name): pročitano $total zapisa"
+
+    # Povremeno ide i spisak svih ID-eva, jer se obrisan dokument u izmjenama ne vidi.
+    if ($ent.full_list_minutes -and -not $DryRun) {
+        $due = $true
+        if ($state.lists[$ent.name]) { $due = [datetime]::Parse($state.lists[$ent.name], $inv).AddMinutes([int]$ent.full_list_minutes) -le (Get-Date) }
+        if ($due) {
+            $started = Get-Date
+            $ids = @(Get-Rows "SELECT $id AS lista_id FROM $($ent.view)" @{} | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.lista_id })
+            Send-Package @() ([ordered]@{ entity = $ent.name; ids = $ids })
+            $state.lists[$ent.name] = $started.ToString($dateFormat, $inv)
+            Save-State
+            Write-Log "$($ent.name): poslat spisak od $($ids.Count) ID-eva"
+        }
+    }
 }

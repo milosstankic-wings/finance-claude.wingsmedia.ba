@@ -49,7 +49,7 @@
     @if ($errors->any())<div class="alert bad"><ul style="margin:0;padding-left:1.2rem">@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>@endif
     @yield('content')
 </main>
-<footer>Wings Finance · demo sa sintetičkim podacima · podaci osvježeni {{ now()->timezone('Europe/Sarajevo')->format('d.m.Y H:i') }}</footer>
+<footer>Wings Finance ·@if (config('app.demo')) demo sa sintetičkim podacima ·@endif podaci osvježeni {{ now()->timezone('Europe/Sarajevo')->format('d.m.Y H:i') }}</footer>
 @stack('scripts')
 </body>
 </html>

@@ -8,6 +8,7 @@ use App\Domain\Export\Exporter;
 use App\Domain\Invoices\Exceptions\InvoiceRuleViolation;
 use App\Domain\Invoices\InvoiceStatus;
 use App\Domain\Receivables\Aging;
+use App\Domain\Receivables\PaymentTerms;
 use App\Domain\Receivables\Promises;
 use App\Models\Invoice;
 use App\Models\Partner;
@@ -71,15 +72,19 @@ class ReceivablesController extends Controller
         return back()->with('status', isset($data['promised_on']) ? 'Obećana uplata zabilježena.' : 'Obećanje uklonjeno.');
     }
 
-    public function limit(Request $request, Partner $partner, Promises $promises): RedirectResponse
+    public function limit(Request $request, Partner $partner, Promises $promises, PaymentTerms $terms): RedirectResponse
     {
         $user = $request->user();
         abort_unless($user->can(Permissions::RECEIVABLES_VIEW_ALL), 403);
         abort_unless($partner->organization_id === $user->organization_id, 404);
-        $data = $request->validate(['credit_limit' => 'nullable|regex:/^\d{1,13}([.,]\d{1,2})?$/', 'customer_kind' => 'nullable|in:regular,tender,public,guarantee', 'reason' => 'nullable|string|max:255']);
+        $data = $request->validate(['credit_limit' => 'nullable|regex:/^\d{1,13}([.,]\d{1,2})?$/', 'payment_terms_days' => 'nullable|integer|min:0|max:365', 'customer_kind' => 'nullable|in:regular,tender,public,guarantee', 'reason' => 'nullable|string|max:255']);
         $limit = isset($data['credit_limit']) && $data['credit_limit'] !== '' ? str_replace(',', '.', $data['credit_limit']) : null;
         $promises->setLimit($partner, $limit, $data['customer_kind'] ?? null, $user, $data['reason'] ?? null);
 
-        return back()->with('status', 'Limit i vrsta kupca zabilježeni.');
+        if ($request->has('payment_terms_days')) {
+            $terms->set($partner, isset($data['payment_terms_days']) ? (int) $data['payment_terms_days'] : null, $user);
+        }
+
+        return back()->with('status', 'Limit, rok i vrsta kupca zabilježeni.');
     }
 }

@@ -9,6 +9,7 @@ use App\Domain\Invoices\InvoiceStatus;
 use App\Domain\Invoices\InvoiceType;
 use App\Domain\Invoices\OpenAmount;
 use App\Domain\Money\Money;
+use App\Domain\Receivables\PaymentTerms;
 use App\Models\Allocation;
 use App\Models\ErpDiscrepancy;
 use App\Models\ErpRecord;
@@ -45,9 +46,28 @@ class ErpInvoiceMapper
             $gross = Money::abs($gross); // ERP vodi povrat kao negativan iznos, aplikacija kao pozitivno odobrenje koje umanjuje fakturu
         }
         $issue = ! empty($p['issue_date']) ? Carbon::parse($p['issue_date']) : null;
+        $due = ! empty($p['due_date']) ? Carbon::parse($p['due_date']) : null;
+        if ($direction === 'receivable' && ! $isCredit) {
+            $due = PaymentTerms::dueDate($partner, $issue, $due);
+        }
         $invoice = Invoice::where('organization_id', $source->organization_id)->where('erp_source_id', $record->source_id)->where('direction', $direction)->first()
             ?? Invoice::where('organization_id', $source->organization_id)->where('partner_id', $partner->id)->where('direction', $direction)
                 ->where('normalized_number', InvoiceNumber::normalize($p['number']))->where('fiscal_year', InvoiceNumber::fiscalYear($issue))->whereNull('erp_source_id')->first();
+
+        $version = 1;
+        if (! $invoice) {
+            // Isti broj pod novim ID-em: dokument je u ERP-u obrisan pa ponovo unesen. Stornirana faktura ostaje, nova dobija sljedeću verziju.
+            $sameNumber = Invoice::where('organization_id', $source->organization_id)->where('partner_id', $partner->id)->where('direction', $direction)
+                ->where('normalized_number', InvoiceNumber::normalize($p['number']))->where('fiscal_year', InvoiceNumber::fiscalYear($issue))
+                ->where('type', $p['type'] ?? 'invoice')->orderByDesc('version')->first();
+            if ($sameNumber && ! in_array($sameNumber->status, InvoiceStatus::CLOSED, true)) {
+                $this->audit->record('invoice.erp_relinked', $sameNumber, ['erp_source_id' => $sameNumber->erp_source_id], ['erp_source_id' => $record->source_id], 'Isti broj pod novim ID-em u PANTHEON-u');
+                $sameNumber->forceFill(['erp_source_id' => $record->source_id])->save();
+                $invoice = $sameNumber;
+            } elseif ($sameNumber) {
+                $version = $sameNumber->version + 1;
+            }
+        }
 
         if (! $invoice) {
             if (! empty($p['cancelled'])) {
@@ -56,11 +76,11 @@ class ErpInvoiceMapper
             $invoice = Invoice::create([
                 'organization_id' => $source->organization_id, 'partner_id' => $partner->id, 'direction' => $direction, 'type' => $p['type'] ?? 'invoice',
                 'number' => (string) $p['number'], 'normalized_number' => InvoiceNumber::normalize($p['number']), 'fiscal_year' => InvoiceNumber::fiscalYear($issue),
-                'issue_date' => $issue?->toDateString(), 'due_date' => ! empty($p['due_date']) ? Carbon::parse($p['due_date'])->toDateString() : null,
+                'issue_date' => $issue?->toDateString(), 'due_date' => $due?->toDateString(),
                 'currency' => strtoupper($p['currency'] ?? 'BAM'), 'fx_rate' => isset($p['fx_rate']) ? (string) $p['fx_rate'] : null,
                 'net_amount' => $this->part($p['net_amount'] ?? null, $isCredit), 'tax_amount' => $this->part($p['tax_amount'] ?? null, $isCredit),
                 'gross_amount' => $gross, 'status' => $direction === 'receivable' ? InvoiceStatus::APPROVED : InvoiceStatus::RECEIVED,
-                'is_probable' => false, 'version' => 1, 'lock_version' => 1, 'erp_source_id' => $record->source_id, 'erp_reconciled_at' => now(),
+                'is_probable' => false, 'version' => $version, 'lock_version' => 1, 'erp_source_id' => $record->source_id, 'erp_reconciled_at' => now(),
                 'order_reference' => $p['order_reference'] ?? null, 'project' => $p['project'] ?? null, 'brand' => $p['brand'] ?? null,
             ]);
             $this->audit->record('invoice.created_from_erp', $invoice, null, $invoice->only(['number', 'partner_id', 'gross_amount', 'currency', 'direction']), 'PANTHEON '.$record->source_id);
@@ -73,7 +93,7 @@ class ErpInvoiceMapper
         $compare = [
             'gross_amount' => [Money::round((string) $invoice->gross_amount), Money::round($gross)],
             'currency' => [$invoice->currency, strtoupper($p['currency'] ?? $invoice->currency)],
-            'due_date' => [$invoice->due_date?->toDateString(), ! empty($p['due_date']) ? Carbon::parse($p['due_date'])->toDateString() : $invoice->due_date?->toDateString()],
+            'due_date' => [$invoice->due_date?->toDateString(), $due?->toDateString() ?? $invoice->due_date?->toDateString()],
         ];
         if (! empty($p['cancelled']) && ! in_array($invoice->status, InvoiceStatus::CLOSED, true)) {
             $compare['status'] = [$invoice->status, 'storno'];

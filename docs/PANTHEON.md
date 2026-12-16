@@ -77,7 +77,11 @@ Kad dobijem 1a–1e, pišem konkretne upite za uzorke (partneri, ulazne i izlazn
 - Oznaka valute u PANTHEON-u je `KM`, u aplikaciji `BAM`.
 - Plaćanja nisu zabilježena ni na jednom dokumentu (`anPaid*` = 0).
 - **Kursna lista se ne preuzima:** isti kurs stoji za svaki dan od 2011. do 2049. (USD 1,445337). Stvarni kurs USD mora doći iz drugog izvora.
-- Obrisan dokument pogled ne vidi; to se otkriva povremenim poređenjem cijelog spiska (nije napravljeno).
+- Obrisan dokument pogled ne vidi; to se otkriva poređenjem cijelog spiska ID-eva svakih sat vremena (`MissingInErp`).
+- **Prava baza, 2026. (16.12.2026):** 1.628 faktura 3000 za 437 kupaca, 74 povrata (71 vezan), 4 odobrenja 3051, 2 fakture 3600; jedna faktura bez partnera, dvije s iznosom nula.
+- **Rok (Miloš, 16.12.2026):** prodaja je uglavnom avansna, pa je rok isti dan (1.308 faktura) tačan i ne dodaje se odgoda. Izuzeci su obuća Vesna i tenderi: radnici upisuju stvarni rok, a za kupca se na Naplati može upisati dogovoreni broj dana, koji važi samo kad je na dokumentu isti dan.
+- **Gotovina (Miloš, 16.12.2026):** sve 54 fakture s oznakom „gotovina“ su greška, trebalo je žiralno. Oznaka načina plaćanja se zato ne koristi: faktura je plaćena tek kad uplata stigne na izvod.
+- **Pravi podaci idu u posebnu, praznu aplikaciju** (`php artisan app:setup`), ne na demo. Prema CODEX-u ne smije biti na istom hosting nalogu kao webshopovi.
 - Pogledi za probu: `connector/wf-pogledi.sql`, samo na WINGSMEDIA_TEST.
 
 ## 2. Šta mi treba od API-ja (ako ga praviš sutra)
@@ -127,7 +131,7 @@ Kolone koje pogledi moraju vratiti (nazivi kolona su ugovor s aplikacijom; iz ko
 
 ## 4. Kako podaci stižu do aplikacije
 
-Server s PANTHEON-om je u lokalnoj mreži i ne otvara se prema internetu. Mali konektor (PowerShell skripta kao zakazani zadatak na Windows računaru koji vidi SERVER\DATALAB, bez instalacije) svakih 15 minuta čita inkrement iz API-ja ili pogleda `wf.*`, pakuje JSON, potpisuje ga tajnim ključem i šalje na `https://finance-claude.wingsmedia.ba/api/v1/erp/packages`. Aplikacija provjerava potpis i redoslijed, pamti svaki paket (ponovljeno slanje ne pravi duplikate), mapira zapise i razlike stavlja na ekran Kontrole. Konektor i format paketa su u repozitoriju pod `connector/` (nastaje u ciklusu 1).
+Server s PANTHEON-om je u lokalnoj mreži i ne otvara se prema internetu. Mali konektor (PowerShell skripta kao zakazani zadatak na Windows računaru koji vidi SERVER\DATALAB, bez instalacije) svakih 5 minuta čita inkrement iz API-ja ili pogleda `wf.*`, pakuje JSON, potpisuje ga tajnim ključem i šalje na `https://finance-claude.wingsmedia.ba/api/v1/erp/packages`. Aplikacija provjerava potpis i redoslijed, pamti svaki paket (ponovljeno slanje ne pravi duplikate), mapira zapise i razlike stavlja na ekran Kontrole. Konektor i format paketa su u repozitoriju pod `connector/` (nastaje u ciklusu 1).
 
 ## 5. Šta se radi kasnije
 

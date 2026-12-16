@@ -17,6 +17,7 @@
 
     @if (! $sumsOk)<div class="alert bad">Osnovica + porez − popust + dostava ≠ ukupno. {{ $invoice->sum_mismatch_note ? 'Objašnjenje: '.$invoice->sum_mismatch_note : 'Nema objašnjenja; obaveza se ne može odobriti dok se ne objasni.' }}</div>@endif
     @if ($invoice->partnerBankAccount && $invoice->partnerBankAccount->status !== 'verified')<div class="alert warn">Račun partnera na ovoj fakturi nije potvrđen ({{ $invoice->partnerBankAccount->status }}). Promjena računa dobavljača se potvrđuje drugim kanalom, ne mejlom. <a href="{{ route('invoices.partner-accounts') }}">Računi partnera</a></div>@endif
+    @if ($erpGone)<div class="alert bad">Ove fakture nema više u PANTHEON-u ili je tamo stornirana. U aplikaciji se računa dok je ne storniraš.</div>@endif
     @if ($invoice->is_probable)<div class="alert warn">Vjerovatna obaveza: ulazi u plan kao „vjerovatno“, ne kao potvrđeno.</div>@endif
 
     <div class="split">
@@ -60,6 +61,12 @@
             @if ($actions['reject'])
             <form method="POST" action="{{ route('invoices.reject', $invoice) }}" style="margin-top:.75rem" onsubmit="return confirm('Odbiti obavezu?')">@csrf
                 <div class="actions-row"><input type="text" name="reason" placeholder="razlog odbijanja" required style="max-width:320px"><button class="btn small danger">Odbij</button></div>
+            </form>
+            @endif
+            @if ($actions['cancel'])
+            <form method="POST" action="{{ route('invoices.cancel', $invoice) }}" style="margin-top:.75rem" onsubmit="return confirm('Stornirati fakturu?')">@csrf
+                <div class="actions-row"><input type="text" name="reason" placeholder="razlog storna" required maxlength="200" style="max-width:320px"><button class="btn small danger">Storniraj</button></div>
+                <p class="small muted">Ako je na fakturu raspoređena uplata ili povrat, raspodjela se stornira i uplata ponovo čeka povezivanje.</p>
             </form>
             @endif
             @endif

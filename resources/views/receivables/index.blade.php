@@ -25,7 +25,7 @@
     <section class="card">
         <div class="card-title"><h2>Kupci</h2><span class="meta">{{ $customers->count() }} kupaca s otvorenim potraživanjem, najveće kašnjenje prvo</span></div>
         <div class="table-wrap"><table>
-            <thead><tr><th>Kupac</th><th>Otvoreno</th><th class="num">Najstarije</th><th>Obećano</th><th>Limit</th><th>Istorija (12 mj.)</th><th>Odgovoran</th></tr></thead>
+            <thead><tr><th>Kupac</th><th>Otvoreno</th><th class="num">Najstarije</th><th>Obećano</th><th>Limit i rok</th><th>Istorija (12 mj.)</th><th>Odgovoran</th></tr></thead>
             <tbody>
             @forelse ($customers as $c)
                 <tr>
@@ -35,10 +35,12 @@
                     <td>@if ($c['promised_on'])<span class="badge {{ $c['promises_broken'] ? 'bad' : 'info' }}">{{ $c['promised_on']->format('d.m.Y') }}</span>@if ($c['promises_broken'])<div class="small error">prekršeno {{ $c['promises_broken'] }}</div>@endif @else <span class="muted">—</span>@endif</td>
                     <td>
                         @if ($c['limit'] !== null)<span class="{{ $c['over_limit'] ? 'error' : '' }}">{{ Money::format($c['limit'], $c['limit_currency']) }}</span>@if ($c['over_limit'])<div class="small error">preko limita</div>@endif @else <span class="muted">bez limita</span>@endif
+                        @if ($c['partner']?->payment_terms_days)<div class="small muted">rok {{ $c['partner']->payment_terms_days }} dana</div>@endif
                         @if ($canLimit && $c['partner'])
                         <details class="small"><summary>uredi</summary>
                             <form method="POST" action="{{ route('receivables.limit', $c['partner']) }}" class="decision-form">@csrf
                                 <input type="text" name="credit_limit" value="{{ $c['limit'] !== null ? Money::round($c['limit']) : '' }}" placeholder="limit u {{ $c['limit_currency'] }} (prazno = bez limita)">
+                                <input type="number" name="payment_terms_days" min="0" max="365" value="{{ $c['partner']->payment_terms_days }}" placeholder="rok u danima (prazno = avans)" title="Važi kad na fakturi nije upisan stvarni rok">
                                 <select name="customer_kind"><option value="">vrsta kupca</option>@foreach ($kinds as $k => $l)<option value="{{ $k }}" @selected($c['kind'] === $k)>{{ $l }}</option>@endforeach</select>
                                 <input type="text" name="reason" placeholder="razlog"><button class="btn small">Sačuvaj</button>
                             </form>

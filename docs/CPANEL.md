@@ -75,3 +75,12 @@ Nova verzija, kroz File Manager i Terminal:
 6. Provjeri `/up`, prijavu i ekrane koji su mijenjani.
 
 PHP verzija se ne mijenja: dijele je webshopovi na istom nalogu.
+
+U `.env` demoa stoji `APP_DEMO=true` (oznaka u podnožju); bez toga podnožje ne piše da je demo.
+
+## 11. Prava aplikacija
+Poseban hosting nalog (ne onaj s webshopovima), prazna baza, `APP_DEMO=false`, bez `db:seed`.
+1. Isti koraci kao §3 i §4, ali umjesto seeda: `php artisan migrate --force`, zatim `php artisan app:setup` (firma, direktor, uloge). Komanda odbija bazu u kojoj već ima podataka.
+2. `php artisan banking:add-account` za svaki račun: broj, dozvoljeni minus, stanje na dan presjeka.
+3. `php artisan erp:source pantheon` ispiše tajnu za konektor (`connector/README.md`).
+4. Dnevna kopija baze van servera prije prvih pravih podataka.

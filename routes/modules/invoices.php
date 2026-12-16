@@ -10,6 +10,7 @@ Route::middleware(['auth'])->prefix('obaveze')->name('invoices.')->group(functio
     Route::post('/{invoice}/na-odobrenje', [InvoicesController::class, 'submit'])->whereNumber('invoice')->name('submit');
     Route::post('/{invoice}/odobri', [InvoicesController::class, 'approve'])->whereNumber('invoice')->name('approve');
     Route::post('/{invoice}/odbij', [InvoicesController::class, 'reject'])->whereNumber('invoice')->name('reject');
+    Route::post('/{invoice}/storniraj', [InvoicesController::class, 'cancelGone'])->whereNumber('invoice')->name('cancel');
 });
 
 Route::middleware(['auth'])->prefix('obaveze/racuni-partnera')->name('invoices.partner-accounts')->group(function () {

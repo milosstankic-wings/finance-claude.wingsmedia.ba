@@ -168,4 +168,112 @@ class ErpInvoiceMappingTest extends TestCase
         $this->assertSame(1, Invoice::distinct()->count('partner_id'));
         $this->assertSame(2, Invoice::count());
     }
+
+    private function fullList(array $ids, int $seq, string $entity = 'invoice_out'): array
+    {
+        return app(PackageIngest::class)->ingest($this->source->fresh(), ['source' => 'pantheon', 'package_id' => 'p-'.$seq, 'sequence' => $seq, 'records' => [], 'full_list' => ['entity' => $entity, 'ids' => $ids]]);
+    }
+
+    private function erpControls(): \Illuminate\Support\Collection
+    {
+        return collect(app(\App\Domain\Controls\ControlsService::class)->collect($this->org, \Illuminate\Support\Carbon::parse('2026-12-16'))['items']);
+    }
+
+    public function test_invoice_deleted_in_erp_is_flagged_and_clears_when_it_returns(): void
+    {
+        $this->ingest([$this->out('1', '10.00'), $this->out('2', '20.00')]);
+        Invoice::create(['organization_id' => $this->org->id, 'partner_id' => $this->partner->id, 'direction' => 'receivable', 'type' => 'invoice', 'number' => 'R-1', 'normalized_number' => 'R1', 'fiscal_year' => 2026, 'currency' => 'BAM', 'gross_amount' => '5', 'status' => 'approved', 'version' => 1, 'lock_version' => 1]);
+
+        $this->fullList(['1'], 2);
+        $this->fullList(['1'], 3); // ponovljen spisak ne prijavljuje dvaput
+        $gone = Invoice::where('erp_source_id', '2')->first();
+        $this->assertSame([$gone->id], ErpDiscrepancy::where('field', 'missing')->where('status', 'open')->pluck('subject_id')->all());
+        $this->assertSame('approved', $gone->status, 'ništa se ne stornira samo');
+        $this->assertCount(1, $this->erpControls()->where('code', 'erp_deleted'));
+
+        $this->fullList(['1', '2'], 4);
+        $this->assertSame(0, ErpDiscrepancy::where('status', 'open')->count());
+        $this->assertCount(0, $this->erpControls()->where('code', 'erp_deleted'));
+    }
+
+    public function test_wrong_or_stale_list_does_not_flag_invoices(): void
+    {
+        $this->ingest(array_map(fn ($i) => $this->out((string) $i, '10.00'), range(1, 8)));
+        $this->fullList([], 2);
+        $this->assertSame(0, ErpDiscrepancy::count());
+        $this->assertDatabaseHas('integration_health', ['integration' => 'erp_pantheon_spisak', 'status' => 'warning']);
+
+        $this->ingest([$this->out('9', '10.00')], 5);
+        $this->fullList(array_map('strval', range(1, 8)), 4); // stariji spisak stigao kasnije
+        $this->assertSame(0, ErpDiscrepancy::count());
+
+        $this->fullList(array_map('strval', range(1, 10)), 6); // 10 nikad nije stigla
+        $this->assertStringContainsString('1 faktura', \App\Models\IntegrationHealth::where('integration', 'erp_pantheon_spisak')->value('message'));
+
+        $this->expectException(\App\Domain\Erp\InvalidPackage::class);
+        $this->fullList(['1'], 7, 'partner');
+    }
+
+    public function test_person_cancels_deleted_invoice_and_its_payment_is_free_again(): void
+    {
+        $this->seed(\Database\Seeders\RolesSeeder::class);
+        $user = User::create(['name' => 'Direktor', 'email' => 'd@test.local', 'password' => 'x', 'organization_id' => $this->org->id]);
+        $user->assignRole('direktor');
+        $this->ingest([$this->out('1', '100.00'), $this->out('2', '-30.00', ['type' => 'credit_note', 'related_source_id' => '1'])]);
+        $invoice = Invoice::where('erp_source_id', '1')->first();
+        app(AllocationService::class)->cash($invoice, '70.00', $user, 'BL-1');
+
+        $this->actingAs($user)->post(route('invoices.cancel', $invoice), ['reason' => 'x'])->assertSessionHas('error');
+        $this->assertSame('paid', $invoice->fresh()->status);
+
+        $this->fullList(['2'], 2);
+        $this->actingAs($user)->get(route('invoices.show', $invoice))->assertOk()->assertSee('Storniraj');
+        $this->actingAs($user)->post(route('invoices.cancel', $invoice), ['reason' => 'obrisana'])->assertSessionHas('status');
+
+        $this->assertSame('cancelled', $invoice->fresh()->status);
+        $this->assertSame('0.0000', \App\Domain\Invoices\OpenAmount::paid($invoice->fresh()));
+        $this->assertSame('30.0000', \App\Domain\Invoices\OpenAmount::unusedCredit(Invoice::where('erp_source_id', '2')->first()));
+        $this->assertSame(0, ErpDiscrepancy::where('status', 'open')->count());
+
+        // Ponovo unesena pod istim brojem, novim ID-em: nova verzija, stornirana ostaje
+        $this->ingest([$this->out('7', '90.00', ['number' => '26-3000-1'])], 3);
+        $this->assertSame(['cancelled', 'approved'], Invoice::where('normalized_number', $invoice->normalized_number)->orderBy('version')->pluck('status')->all());
+    }
+
+    public function test_reentered_invoice_with_same_number_is_relinked_not_duplicated(): void
+    {
+        $this->ingest([$this->out('1', '100.00')]);
+        $this->ingest([$this->out('5', '120.00', ['number' => '26-3000-1'])], 2);
+
+        $this->assertSame(1, Invoice::count());
+        $this->assertSame('5', Invoice::first()->erp_source_id);
+        $this->assertDatabaseHas('erp_discrepancies', ['field' => 'gross_amount', 'erp_value' => '120.00']);
+    }
+
+    public function test_invoice_waiting_for_partner_is_visible_in_controls(): void
+    {
+        $this->ingest([$this->out('1', '10.00', ['partner_source_id' => '999'])]);
+        $this->assertStringContainsString('26-3000-1', $this->erpControls()->firstWhere('code', 'erp_pending')->message);
+    }
+
+    public function test_agreed_customer_term_applies_only_when_document_has_same_day_due_date(): void
+    {
+        $this->seed(\Database\Seeders\RolesSeeder::class);
+        $user = User::create(['name' => 'Direktor', 'email' => 'd@test.local', 'password' => 'x', 'organization_id' => $this->org->id]);
+        $user->assignRole('direktor');
+        $sameDay = ['due_date' => '2026-12-01'];
+        $this->ingest([$this->out('1', '10.00', $sameDay), $this->out('2', '20.00', ['due_date' => '2026-12-11'])]);
+        $due = fn (string $id) => Invoice::where('erp_source_id', $id)->first()->due_date->toDateString();
+        $this->assertSame('2026-12-01', $due('1'), 'avans: dospijeva odmah');
+
+        $this->actingAs($user)->post(route('receivables.limit', $this->partner), ['payment_terms_days' => 60])->assertSessionHas('status');
+        $this->assertSame(['2027-01-30', '2026-12-11'], [$due('1'), $due('2')]);
+
+        $this->ingest([$this->out('3', '30.00', $sameDay), $this->out('1', '10.00', $sameDay + ['payment_method' => '2'])], 2);
+        $this->assertSame('2027-01-30', $due('3'));
+        $this->assertSame(0, ErpDiscrepancy::count(), 'dogovoreni rok nije razlika prema ERP-u');
+
+        $this->actingAs($user)->post(route('receivables.limit', $this->partner), ['payment_terms_days' => '']);
+        $this->assertSame(['2026-12-01', '2026-12-11', '2026-12-01'], [$due('1'), $due('2'), $due('3')]);
+    }
 }

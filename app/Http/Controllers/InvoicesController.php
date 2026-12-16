@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Access\Permissions;
 use App\Domain\Access\Scope;
+use App\Domain\Erp\CancelledInErp;
 use App\Domain\Invoices\Exceptions\ConcurrentModification;
 use App\Domain\Invoices\Exceptions\FourEyesViolation;
 use App\Domain\Invoices\Exceptions\InvalidTransition;
@@ -76,15 +77,18 @@ class InvoicesController extends Controller
         $invoice->load(['partner', 'document', 'lines', 'statusHistory.user', 'allocations.transaction', 'allocations.counterInvoice', 'counterAllocations.invoice', 'relatedInvoice', 'partnerBankAccount', 'enteredBy', 'verifiedBy', 'approvedBy', 'orderLinks.purchaseOrder']);
         $user = $request->user();
         $service = app(InvoiceService::class);
+        $erpGone = app(CancelledInErp::class)->applies($invoice);
 
         return view('invoices.show', [
             'invoice' => $invoice,
             'totals' => OpenAmount::totals($invoice),
+            'erpGone' => $erpGone,
             'actions' => [
                 'verify' => $user->can(Permissions::INVOICES_VERIFY) && in_array($invoice->status, [InvoiceStatus::RECEIVED, InvoiceStatus::RECOGNIZED], true),
                 'submit' => $user->can(Permissions::INVOICES_VERIFY) && $invoice->status === InvoiceStatus::VERIFIED,
                 'approve' => $user->can(Permissions::INVOICES_APPROVE) && $invoice->status === InvoiceStatus::AWAITING_APPROVAL && ! $user->isSamePersonAs($invoice->verifiedBy),
-                'reject' => ($user->can(Permissions::INVOICES_VERIFY) || $user->can(Permissions::INVOICES_APPROVE)) && ! in_array($invoice->status, array_merge(InvoiceStatus::CLOSED, [InvoiceStatus::PAID, InvoiceStatus::RECONCILED]), true),
+                'reject' => ($user->can(Permissions::INVOICES_VERIFY) || $user->can(Permissions::INVOICES_APPROVE)) && InvoiceStatus::canTransition($invoice->status, InvoiceStatus::REJECTED),
+                'cancel' => $user->can(Permissions::INVOICES_VERIFY) && $erpGone,
             ],
             'requiresApproval' => $service->requiresApproval($invoice),
             'sumsOk' => $service->checkSums($invoice),
@@ -122,6 +126,16 @@ class InvoicesController extends Controller
         $data = $request->validate(['reason' => 'required|string|max:255']);
 
         return $this->attempt(fn () => $service->reject($invoice, $request->user(), $data['reason']), $invoice, 'Obaveza odbijena.');
+    }
+
+    /** Storno samo za fakturu koje u ERP-u više nema ili je tamo stornirana. */
+    public function cancelGone(Request $request, Invoice $invoice, CancelledInErp $cancelled): RedirectResponse
+    {
+        $this->authorizeView($request, $invoice);
+        abort_unless($request->user()->can(Permissions::INVOICES_VERIFY), 403);
+        $data = $request->validate(['reason' => 'required|string|max:200']);
+
+        return $this->attempt(fn () => $cancelled->cancel($invoice, $request->user(), $data['reason']), $invoice, 'Faktura je stornirana.');
     }
 
     private function attempt(callable $action, Invoice $invoice, string $success): RedirectResponse

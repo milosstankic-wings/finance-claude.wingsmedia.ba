@@ -28,6 +28,9 @@ return [
 
     'env' => env('APP_ENV', 'production'),
 
+    // Demo sa sintetičkim podacima: samo oznaka u podnožju, pravu aplikaciju ne smije nositi
+    'demo' => (bool) env('APP_DEMO', false),
+
     /*
     |--------------------------------------------------------------------------
     | Application Debug Mode
