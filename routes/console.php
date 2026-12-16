@@ -1,8 +1,11 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+/*
+ * Raspored posla. Na cPanel-u cron poziva `php artisan schedule:run` svake minute (vidi docs/CPANEL.md).
+ * Svaki posao je idempotentan: ponovno pokretanje ne pravi duple zapise.
+ */
+Schedule::command('documents:ocr-run --limit=10')->everyFiveMinutes()->withoutOverlapping()->runInBackground();
+Schedule::command('treasury:snapshot')->dailyAt('06:30')->timezone('Europe/Sarajevo')->withoutOverlapping();
+Schedule::command('queue:work --stop-when-empty --max-time=240')->everyFiveMinutes()->withoutOverlapping();

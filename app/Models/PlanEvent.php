@@ -17,6 +17,8 @@ class PlanEvent extends Model
             'due_on' => 'date',
             'expected_on' => 'date',
             'amount' => 'decimal:4',
+            'is_probable' => 'boolean',
+            'days_overdue' => 'integer',
         ];
     }
 

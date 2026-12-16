@@ -34,7 +34,7 @@ final class Scope
 
     public static function forUser(User $user): self
     {
-        if (! $user->is_active) {
+        if ($user->is_active === false || $user->is_active === 0 || $user->is_active === '0') {
             return self::none();
         }
         $allInvoices = $user->can(Permissions::INVOICES_VIEW) || $user->can(Permissions::RECEIVABLES_VIEW_ALL);

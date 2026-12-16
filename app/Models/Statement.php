@@ -8,9 +8,22 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Statement extends Model
 {
+    public const STATUS_STAGED = 'staged';
+
+    public const STATUS_ACCEPTED = 'accepted';
+
+    public const STATUS_NEEDS_REVIEW = 'needs_review';
+
+    public const STATUS_DUPLICATE = 'duplicate';
+
+    public const STATUS_REJECTED = 'rejected';
+
     protected $table = 'statements';
 
     protected $guarded = [];
+
+    /** Ishod posljednjeg uvoza (accepted, needs_review, duplicate, staged). Nije kolona, postavlja ga StatementImportService. */
+    public ?string $import_outcome = null;
 
     protected function casts(): array
     {
@@ -53,5 +66,11 @@ class Statement extends Model
     public function transactions(): HasMany
     {
         return $this->hasMany(Transaction::class);
+    }
+
+    /** @return list<array{code:string, ok:?bool, message:string, expected:?string, actual:?string}> */
+    public function failedControls(): array
+    {
+        return array_values(array_filter($this->control_results ?? [], fn ($r) => ($r['ok'] ?? null) === false));
     }
 }

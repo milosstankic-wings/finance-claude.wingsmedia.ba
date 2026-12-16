@@ -74,8 +74,8 @@ class AccountBalance
         }
         $movements = Transaction::query()
             ->where('bank_account_id', $account->id)
-            ->where('booked_on', '>', $openingDate)
-            ->where('booked_on', '<=', $asOf->toDateString())
+            ->whereDate('booked_on', '>', $openingDate)
+            ->whereDate('booked_on', '<=', $asOf->toDateString())
             ->pluck('amount');
 
         return Money::add((string) $account->opening_balance, ...$movements->all());
@@ -104,7 +104,7 @@ class AccountBalance
         $amounts = CardReservation::query()
             ->where('bank_account_id', $account->id)
             ->whereNull('settled_transaction_id')
-            ->where('reserved_on', '<=', $asOf->toDateString())
+            ->whereDate('reserved_on', '<=', $asOf->toDateString())
             ->pluck('amount');
 
         return Money::add(...$amounts->all());

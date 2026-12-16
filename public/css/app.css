@@ -117,3 +117,29 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #a9c4f0; outline-
 footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 1rem; }
 details summary { cursor: pointer; color: var(--brand); }
 .qr svg { width: 180px; height: 180px; }
+
+/* Danas / Plan: glavni broj i red odluka */
+.hero { background: var(--navy); color: #fff; border: 0; }
+.hero.hero-warn { background: #3a2a00; }
+.hero .hero-label { font-size: .95rem; opacity: .85; text-transform: uppercase; letter-spacing: .04em; }
+.hero .hero-number { font-size: clamp(2rem, 7vw, 3.6rem); font-weight: 700; line-height: 1.1; margin: .25rem 0; color: #fff; }
+.hero .hero-sub { opacity: .85; max-width: 60ch; }
+.hero .hero-facts { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-top: .75rem; font-size: .9rem; }
+.hero .hero-facts .error { color: #ffb4a9; }
+.hero details { margin-top: .75rem; } .hero summary { cursor: pointer; opacity: .85; }
+.hero ol { margin: .5rem 0 0; padding-left: 1.2rem; opacity: .9; }
+.card.stat { display: block; text-decoration: none; color: inherit; text-align: center; }
+.big-number { font-size: 2rem; font-weight: 700; color: var(--navy); }
+.error { color: var(--bad); }
+.timeline { list-style: none; padding: 0; margin: 0; } .timeline li { padding: .3rem 0; border-bottom: 1px solid var(--line); }
+.decision-form { display: grid; gap: .3rem; min-width: 180px; } .decision-form input, .decision-form select { font-size: .85rem; padding: .35rem .5rem; }
+tr.muted td { color: var(--muted); }
+.capture { margin-bottom: .75rem; } input.capture { display: none; } .btn.big { width: 100%; padding: .9rem; font-size: 1.05rem; }
+.dropzone { border: 2px dashed var(--indigo-light); border-radius: var(--radius); padding: 1.25rem; text-align: center; margin-bottom: 1rem; background: #fff; }
+.dropzone.active { background: var(--info-bg); border-color: var(--indigo); }
+.dropzone p { margin: .25rem 0; }
+@media (min-width: 720px) { .capture { display: none; } }
+@media (max-width: 719px) { .desktop-only { display: none; } }
+.preview iframe, .preview img { width: 100%; min-height: 420px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.preview img { min-height: 0; }
+tr.total td { font-weight: 700; border-top: 2px solid var(--line); }

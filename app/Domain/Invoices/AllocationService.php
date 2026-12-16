@@ -212,7 +212,8 @@ class AllocationService
 
     private function positive(string $amount): string
     {
-        $parsed = Money::parse($amount);
+        // Kanonski zapis iz baze/koda („3000.0000“) ide direktno; korisnički unos („3.000,00“) kroz parser.
+        $parsed = preg_match('/^-?\d+(\.\d+)?$/', trim($amount)) ? bcadd(trim($amount), '0', Money::SCALE) : Money::parse($amount);
         if ($parsed === null || Money::cmp($parsed, '0') <= 0) {
             throw new InvoiceRuleViolation('Iznos raspodjele mora biti pozitivan i čitljiv.');
         }

@@ -23,7 +23,7 @@ class DocumentService
         if ($file->quarantine_status === StoredFile::QUARANTINE_REJECTED) {
             throw new IntakeException($file->quarantine_note ?? 'Fajl je odbijen u karantinu.');
         }
-        if (! $file->isClean()) {
+        if (! $file->isQuarantineClean()) {
             throw new IntakeException('Fajl još nije prošao karantin.');
         }
 
@@ -196,7 +196,9 @@ class DocumentService
         if (! $document->isDirty()) {
             return $document;
         }
-        $document->version = $document->version + 1;
+        // model napravljen preko create() nema učitan podrazumijevani version iz baze
+        $current = $document->getAttribute('version') ?? Document::whereKey($document->id)->value('version') ?? 1;
+        $document->version = (int) $current + 1;
         $this->audit->changed('document.header_changed', $document, $reason);
         $document->save();
 

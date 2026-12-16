@@ -6,3 +6,13 @@
 - Pregledani primjeri: dva NLB PDF izvoda (USD račun, jedna stranica, tekstualni sloj postoji, generisao Oracle AS-PDF) i jedan CSV izvoz transakcija. Nedostaju: NLB BAM i EUR izvodi s više stavki i stranica, ASA izvodi.
 - Testovi: samo podrazumijevani Laravel testovi.
 - Sljedeći korak: GitHub repozitorij + veza s Claude projektom, zatim uloge/prava i inbox dokumenata.
+
+## 16.12.2026 – ciklus 1
+- Faza 0 gotova: šema baze, 42 modela, uloge i prava (Ena ne odobrava, marketing ne vidi plate), MFA, audit, Postavke s verzionisanim pravilima (rezerva 60.000 KM).
+- PANTHEON prijem potpisanih paketa (HMAC, idempotentno), konektor za Windows, uvoz iz CSV/JSON. Pogledi `wf.*` čekaju rezultate upita.
+- Moduli faze 1 u domenu i UI: Dokumenti (prijem, karantin, PDF tekst, OCR red, polja, duplikati, potvrda), Obaveze (statusi, četiri oka, avansi, raspodjele, izloženost), Banke (NLB PDF parser potvrđen na stvarnim izvodima, CSV, kontrole, prenosi, konverzije, dug, kretanje novca), Plan (saldo po računu, plan događaja, projekcija 91 dan, „koliko smijem danas“, red odluka, 13 sedmica, 18 mjeseci, snimci).
+- UI u stilu wingsmedia.ba. Ekrani: Danas, Fakture, Banke, Obaveze i naplata, Plan, Postavke. Kontrole još nema.
+- Raspored: OCR svakih 5 min, snimak plana 06:30, red poslova svakih 5 min (`schedule:run` iz crona).
+- Testovi: 138 (137 prolazi, 1 preskočen: stvarni tesseract nije instaliran). Obavezni scenariji 1–8 imenovani.
+- Demo baza: `migrate:fresh --seed` s `DEMO_PASSWORD`; 91 izvod, 26 faktura, 3 dokumenta, 34 događaja plana. Demo pokazuje granicu 0,00 KM jer planirani odlivi premašuju prilive uz rezervu 60.000 KM; objašnjenje je na ekranu.
+- Čeka Miloša: `/send-to-project`, dozvola za kopiranje fonta, rezultati PANTHEON upita, registracija u Entra ID, primjeri NLB BAM/EUR i ASA izvoda, cPanel podaci.

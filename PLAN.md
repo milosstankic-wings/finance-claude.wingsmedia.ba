@@ -5,32 +5,34 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 ## Faza 0 – temelj
 - ✅ Specifikacija i arhitektura (`docs/`)
 - ✅ Laravel 13 skelet, SQLite lokalno, git
-- ⛔ GitHub repozitorij i veza s Claude projektom „finance.wingsmedia.ba“ (čeka URL repozitorija i `/send-to-project`)
-- ⬜ Uloge, prava, MFA (TOTP), bez registracije, audit log
-- ⬜ Demo seed sa sintetičkim podacima
-- ⬜ Navigacija: Danas | Fakture | Banke | Obaveze i naplata | Plan 13 sedmica | Kontrole | Postavke
+- 🟨 GitHub repozitorij `finance-claude.wingsmedia.ba` (postoji; posljednji commiti čekaju push) i veza s Claude projektom (čeka `/send-to-project`)
+- ✅ Uloge, prava, MFA (TOTP), bez registracije, audit log
+- ✅ Demo seed sa sintetičkim podacima (org, korisnici, računi, 91 izvod, dokumenti, fakture, plan)
+- ✅ Navigacija: Danas | Fakture | Banke | Obaveze i naplata | Plan 13 sedmica | Postavke (Kontrole: ⬜, bez dugmeta dok ne nastane)
+- ✅ UI usklađen sa wingsmedia.ba (logo, boje, zaobljena dugmad; font Klarna Greek čeka odobrenje za kopiranje fajlova)
 
 ## Faza 1 – svakodnevna upotreba (Ena i Miloš)
-- ⬜ Inbox dokumenata: upload (telefon/desktop), karantin, original + SHA-256, stranice, tipizacija, duplikati
-- ⬜ PDF tekst (pdfparser/pdftotext) + OCR adapter (Tesseract na radniku, Null) + test na slici
-- ⬜ Partneri i verzije računa dobavljača
-- ⬜ Fakture, predračuni, avansi, raspodjele, statusi (ApprovalMax), četiri oka
-- ⬜ Banke: računi, limiti, uvoz izvoda iz fajla; parser NLB PDF (primjeri postoje), ASA (čeka primjere)
-- ⬜ Kontrole salda, duplikati izvoda, vlastiti transferi, konverzije
-- ⬜ Uparivanje plaćanja i faktura, prijedlozi
-- ⬜ Plan 13 sedmica, scenariji, „koliko smijem danas“, „Danas za odluku“
-- ⬜ Ekran Danas i Kontrole
-- ⬜ Mail ingest (Microsoft Graph) iza prekidača (čeka registraciju aplikacije u Entra ID)
-- ⬜ PANTHEON: format paketa, uvoz iz fajla; API adapter (čeka URL, dokumentaciju i pristup)
-- ⬜ Obavezni testovi 1–9 iz CODEX.md
-- ⬜ Demo deploy na finance-claude.wingsmedia.ba (čeka pristup cPanelu)
+- ✅ Inbox dokumenata: upload (telefon/desktop), karantin, original + SHA-256, stranice, tipizacija, duplikati, potvrda zaglavlja
+- ✅ PDF tekst + OCR adapter (Tesseract na radniku, Null) + red poslova; Claude ekstraktor iza prekidača `DOCUMENTS_AI_EXTRACTOR`
+- ✅ Partneri i verzije računa dobavljača (domen); UI za potvrdu promjene računa ⬜
+- ✅ Fakture, predračuni, avansi, raspodjele, statusi, četiri oka, prag odobrenja
+- ✅ Banke: računi, limiti, uvoz izvoda iz fajla (UI i komanda); parser NLB PDF potvrđen na stvarnim primjerima; ASA ⛔ (čeka primjere)
+- ✅ Kontrole salda, duplikati izvoda, vlastiti transferi, konverzije, kretanje novca
+- ⬜ Uparivanje plaćanja i faktura (automatski prijedlozi); ručne raspodjele postoje u domenu
+- ✅ Plan 13 sedmica, scenariji, „koliko smijem danas“, red odluka, 18 mjeseci, snimci i greška prognoze
+- ✅ Ekran Danas; ⬜ ekran Kontrole
+- ⛔ Mail ingest (Microsoft Graph) (čeka registraciju aplikacije u Entra ID, `docs/M365.md`)
+- ✅ PANTHEON: format paketa, HMAC prijem, uvoz iz fajla, konektor; ⛔ pogledi `wf.*` i API adapter (čeka rezultate upita iz `docs/PANTHEON.md`)
+- 🟨 Obavezni testovi iz CODEX.md: 1–8 pokriveni; 9 (PANTHEON uparivanje) čeka podatke
+- ⛔ Demo deploy na finance-claude.wingsmedia.ba (čeka cPanel: PHP verzija, poddomen, MySQL)
 
 ## Faza 2 – nabavka, zalihe, naplata, porezi
 ## Faza 3 – profitabilnost
 ## Faza 4 – Brain, AI, MCP
 
-## Pretpostavke (dok se ne potvrde)
-- Obavezna rezerva: podesiva, početno 10.000 KM. Cilj dobiti 5.000 KM mjesečno je cilj, ne obaveza ni pravo na isplatu.
-- Sve obaveze traže odobrenje direktora; bez auto-odobrenja.
-- Mejl: Microsoft 365, posebna sandučad `izvodi@` i `fakture@` ili folder u Miloševom sandučetu.
+## Potvrđeno
+- Obavezna rezerva: 60.000 KM (podesivo u Postavkama, verzionisano).
+- Cilj dobiti 5.000 KM mjesečno je cilj, ne obaveza ni pravo na isplatu.
+- Claude API smije se koristiti za ekstrakciju polja (iza prekidača, ključ u `.env`).
+- Mejl: Microsoft 365; sandučad `izvodi@` i `fakture@` ili folder u Miloševom sandučetu.
 - Demo koristi samo sintetičke podatke.

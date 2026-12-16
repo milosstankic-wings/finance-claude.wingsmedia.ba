@@ -6,10 +6,11 @@ use App\Domain\Invoices\AllocationService;
 use App\Domain\Invoices\InvoiceService;
 use App\Domain\Invoices\InvoiceType;
 use App\Domain\Partners\PartnerService;
-use App\Models\Invoice;
+use App\Models\BankAccount;
 use App\Models\Organization;
 use App\Models\Partner;
 use App\Models\PurchaseOrder;
+use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -21,6 +22,11 @@ class InvoicesDemoSeeder extends Seeder
     public function run(): void
     {
         $org = Organization::where('is_default', true)->firstOrFail();
+        if (\App\Models\Invoice::where('organization_id', $org->id)->where('number', 'PRO-2026-118')->exists()) {
+            $this->command?->info('InvoicesDemoSeeder: demo fakture već postoje, preskačem.');
+
+            return;
+        }
         $ena = User::where('email', 'ena@demo.local')->firstOrFail();
         $milos = User::where('email', 'milos@demo.local')->firstOrFail();
         $knjigovodja = User::where('email', 'knjigovodja@demo.local')->firstOrFail();
@@ -50,6 +56,16 @@ class InvoicesDemoSeeder extends Seeder
         $proforma = $invoices->verify($proforma, $ena);
         $proforma = $invoices->submitForApproval($proforma, $ena);
         $proforma = $invoices->approve($proforma, $milos, 'Odobren avans 30 %');
+        $eurAccount = BankAccount::where('currency', 'EUR')->orderBy('id')->first();
+        if ($eurAccount) {
+            $advanceTx = Transaction::create([
+                'organization_id' => $org->id, 'bank_account_id' => $eurAccount->id, 'booked_on' => now()->subDays(35)->toDateString(),
+                'value_date' => now()->subDays(35)->toDateString(), 'amount' => '-12000.00', 'currency' => 'EUR', 'fx_rate' => '1.95583',
+                'amount_bam' => '-23469.96', 'counterparty_name' => $vesna->name, 'reference' => 'PRO-2026-118', 'description' => 'Avans 30 % po predračunu PRO-2026-118 (demo)',
+                'kind' => 'external', 'flow_class' => 'operating', 'match_status' => 'matched', 'classified_by' => 'rule',
+            ]);
+            $allocations->allocatePayment($proforma, $advanceTx, '12000.00', $milos);
+        }
         $final = $invoices->create($base($vesna, 'INV-2026-2041', '40000.00', 'EUR', 5, 30, ['type' => InvoiceType::FINAL, 'related_invoice_id' => $proforma->id, 'order_reference' => 'PO-2026-011', 'brand' => 'Vesna', 'fx_rate' => '1.95583',
             'net_amount' => '40000.00', 'tax_amount' => '0.00', 'lines' => [
                 ['name' => 'Vesna model A, crna, 36–41', 'quantity' => '400', 'unit' => 'par', 'unit_price' => '55.00', 'amount' => '22000.00', 'brand' => 'Vesna', 'tax_rate' => '0'],
@@ -58,6 +74,7 @@ class InvoicesDemoSeeder extends Seeder
         $final = $invoices->verify($final, $ena);
         $final = $invoices->submitForApproval($final, $ena);
         $final = $invoices->approve($final, $milos);
+        $allocations->applyRelatedAdvances($final, $milos); // 12.000 avansa primijenjeno, otvoreno 28.000 EUR
         app(\App\Domain\Invoices\OrderLinking::class)->linkInvoiceToOrder($final, $order);
 
         // BTS Brčko: nekoliko KM faktura u raznim statusima

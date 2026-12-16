@@ -28,7 +28,7 @@ class FxConverter
         }
         $rows = FxRate::query()
             ->where('currency', $currency)
-            ->where('rate_date', '<=', $dateString)
+            ->whereDate('rate_date', '<=', $dateString)
             ->orderByDesc('rate_date')
             ->get();
         if ($rows->isEmpty()) {
@@ -49,6 +49,12 @@ class FxConverter
         }
         $rate = $this->rateToBam($currency, $date);
 
-        return $rate === null ? null : Money::mul($amount, $rate);
+        return $rate === null ? null : $this->applyRate($amount, $rate);
+    }
+
+    /** Množenje punom preciznošću kursa (8 decimala), rezultat zaokružen na 4 decimale iznosa. */
+    public function applyRate(string $amount, string $rate): string
+    {
+        return Money::round(bcmul($amount, $rate, 8), 4);
     }
 }

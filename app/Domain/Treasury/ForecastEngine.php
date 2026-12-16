@@ -100,15 +100,15 @@ class ForecastEngine
             $date = $from->copy()->addDays($i);
             $dateString = $date->toDateString();
             $dayAccounts = [];
-            $consolidated = ['opening' => '0', 'inflow' => '0', 'outflow' => '0', 'closing' => '0', 'available' => '0', 'reservations' => '0'];
+            $consolidated = ['opening' => '0.0000', 'inflow' => '0.0000', 'outflow' => '0.0000', 'closing' => '0.0000', 'available' => '0.0000', 'reservations' => '0.0000'];
             $missingFx = [];
             $consolidatedAvailable = true;
 
             foreach ($accountInfo as $accountId => $info) {
                 $s = &$state[$accountId];
                 $opening = $s['balance'];
-                $inflow = '0';
-                $outflow = '0';
+                $inflow = '0.0000';
+                $outflow = '0.0000';
                 foreach ($byDay[$dateString][$accountId] ?? [] as $event) {
                     if (Money::cmp($event['amount'], '0') >= 0) {
                         $inflow = Money::add($inflow, $event['amount']);
@@ -161,12 +161,12 @@ class ForecastEngine
 
                     continue;
                 }
-                $consolidated['opening'] = Money::add($consolidated['opening'], Money::mul($opening, $rate));
-                $consolidated['inflow'] = Money::add($consolidated['inflow'], Money::mul($inflow, $rate));
-                $consolidated['outflow'] = Money::add($consolidated['outflow'], Money::mul($outflow, $rate));
-                $consolidated['closing'] = Money::add($consolidated['closing'], Money::mul($closing, $rate));
-                $consolidated['reservations'] = Money::add($consolidated['reservations'], Money::mul($reservations, $rate));
-                $consolidated['available'] = Money::add($consolidated['available'], Money::mul($available, $rate));
+                $consolidated['opening'] = Money::add($consolidated['opening'], $this->fx->applyRate($opening, $rate));
+                $consolidated['inflow'] = Money::add($consolidated['inflow'], $this->fx->applyRate($inflow, $rate));
+                $consolidated['outflow'] = Money::add($consolidated['outflow'], $this->fx->applyRate($outflow, $rate));
+                $consolidated['closing'] = Money::add($consolidated['closing'], $this->fx->applyRate($closing, $rate));
+                $consolidated['reservations'] = Money::add($consolidated['reservations'], $this->fx->applyRate($reservations, $rate));
+                $consolidated['available'] = Money::add($consolidated['available'], $this->fx->applyRate($available, $rate));
             }
             $missingFx = array_values(array_unique($missingFx));
             foreach ($missingFx as $cur) {
@@ -212,7 +212,7 @@ class ForecastEngine
             ->where('organization_id', $organization->id)
             ->whereIn('status', ['planned', 'overdue'])
             ->where(fn ($q) => $q->whereNull('scenario_id')->orWhere('scenario_id', $scenario->id))
-            ->where('expected_on', '<=', $until)
+            ->whereDate('expected_on', '<=', $until)
             ->orderBy('expected_on')
             ->orderBy('id')
             ->get();

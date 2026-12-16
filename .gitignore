@@ -35,3 +35,6 @@ Thumbs.db
 /connector/state.json
 /connector/connector.log
 /connector/last-package.json
+
+# lokalna konfiguracija app-a
+/.claude/launch.json

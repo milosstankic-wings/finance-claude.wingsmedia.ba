@@ -1,0 +1,187 @@
+<?php
+
+namespace App\Domain\Banking;
+
+use App\Domain\Money\Money;
+use App\Models\BankAccount;
+use App\Models\Transaction;
+use App\Models\TransferLink;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Uparivanje vlastitih transfera na obje strane i konverzija valuta (codex 4.2).
+ * Interni prenos: isti iznos, suprotan smjer, dva različita računa organizacije u istoj valuti, datum ±N dana.
+ * Konverzija: odliv u jednoj valuti i priliv u drugoj na računima organizacije u ±N dana, opis o konverziji ili
+ * iznos u skladu s fiksnim kursom (EUR); naknada je zasebna transakcija (kind=fee) istog dana na računu odliva.
+ * Konverzija i plaćanje iz deviza su JEDAN eksterni odliv (samo devizno plaćanje je eksterno; konverzija je interna).
+ */
+class TransferMatcher
+{
+    /** @return array{internal_transfers:int, fx_conversions:int} */
+    public function match(int $organizationId, ?string $from = null, ?string $to = null): array
+    {
+        $query = Transaction::query()
+            ->where('organization_id', $organizationId)
+            ->whereNull('transfer_link_id')
+            ->whereIn('kind', ['external', 'internal_transfer', 'fx_conversion', 'unclassified', 'fee'])
+            ->where(fn ($q) => $q->whereNull('classified_by')->orWhere('classified_by', '!=', 'user'))
+            ->orderBy('booked_on');
+        if ($from) {
+            $query->whereDate('booked_on', '>=', $from);
+        }
+        if ($to) {
+            $query->whereDate('booked_on', '<=', $to);
+        }
+        $all = $query->get();
+        $days = (int) config('banking.transfer_match_days', 2);
+        $counts = ['internal_transfers' => 0, 'fx_conversions' => 0];
+
+        $movable = $all->filter(fn (Transaction $t) => $t->kind !== 'fee');
+        $outs = $movable->filter(fn (Transaction $t) => Money::cmp($t->amount, '0') < 0);
+        $ins = $movable->filter(fn (Transaction $t) => Money::cmp($t->amount, '0') > 0);
+        $used = [];
+
+        foreach ($outs as $out) {
+            if (isset($used[$out->id])) {
+                continue;
+            }
+            // 1) interni prenos u istoj valuti
+            $candidate = $ins->first(function (Transaction $in) use ($out, $used, $days) {
+                return ! isset($used[$in->id])
+                    && $in->bank_account_id !== $out->bank_account_id
+                    && $in->currency === $out->currency
+                    && Money::cmp($in->amount, Money::abs($out->amount)) === 0
+                    && abs($in->booked_on->diffInDays($out->booked_on, false)) <= $days;
+            });
+            if ($candidate) {
+                $this->link('internal_transfer', $out, $candidate, null, null);
+                $used[$out->id] = $used[$candidate->id] = true;
+                $counts['internal_transfers']++;
+
+                continue;
+            }
+            // 2) konverzija u drugu valutu
+            $candidate = $ins->first(function (Transaction $in) use ($out, $used, $days) {
+                return ! isset($used[$in->id])
+                    && $in->bank_account_id !== $out->bank_account_id
+                    && $in->currency !== $out->currency
+                    && abs($in->booked_on->diffInDays($out->booked_on, false)) <= $days
+                    && $this->looksLikeConversion($out, $in);
+            });
+            if ($candidate) {
+                $fee = $this->findFee($out, $all, $used);
+                $this->link('fx_conversion', $out, $candidate, $fee, $this->conversionRate($out, $candidate));
+                $used[$out->id] = $used[$candidate->id] = true;
+                if ($fee) {
+                    $used[$fee->id] = true;
+                }
+                $counts['fx_conversions']++;
+            }
+        }
+
+        return $counts;
+    }
+
+    private function looksLikeConversion(Transaction $out, Transaction $in): bool
+    {
+        $desc = mb_strtolower((string) $out->description.' '.(string) $in->description);
+        foreach (config('banking.classification_keywords.fx_conversion', []) as $kw) {
+            if (str_contains($desc, $kw)) {
+                return true;
+            }
+        }
+        // bez opisa: iznosi u skladu s fiksnim kursom (EUR)
+        $tolerance = (string) config('banking.fx_conversion_tolerance_pct', '1.5');
+        $outBam = $out->currency === 'BAM' ? Money::abs($out->amount) : $out->amount_bam;
+        $inBam = $in->currency === 'BAM' ? $in->amount : $in->amount_bam;
+        if ($outBam === null || $inBam === null || Money::isZero($inBam)) {
+            return false;
+        }
+        $diffPct = Money::mul(Money::div(Money::abs(Money::sub(Money::abs($outBam), Money::abs($inBam))), Money::abs($inBam), 8), '100');
+
+        return Money::cmp($diffPct, $tolerance) <= 0;
+    }
+
+    private function findFee(Transaction $out, Collection $all, array $used): ?Transaction
+    {
+        return $all->first(function (Transaction $t) use ($out, $used) {
+            return ! isset($used[$t->id])
+                && $t->id !== $out->id
+                && $t->bank_account_id === $out->bank_account_id
+                && $t->booked_on->equalTo($out->booked_on)
+                && Money::cmp($t->amount, '0') < 0
+                && ($t->kind === 'fee' || preg_match('/naknad|provizij/iu', (string) $t->description) === 1);
+        });
+    }
+
+    private function conversionRate(Transaction $out, Transaction $in): ?string
+    {
+        $fxSide = $out->currency === 'BAM' ? $in : $out;
+        $bamSide = $out->currency === 'BAM' ? $out : $in;
+        if ($bamSide->currency !== 'BAM' || Money::isZero($fxSide->amount)) {
+            return null;
+        }
+
+        return Money::div(Money::abs($bamSide->amount), Money::abs($fxSide->amount), 8);
+    }
+
+    private function link(string $type, Transaction $out, Transaction $in, ?Transaction $fee, ?string $rate): TransferLink
+    {
+        return DB::transaction(function () use ($type, $out, $in, $fee, $rate) {
+            $cost = null;
+            if ($type === 'fx_conversion' && $rate !== null) {
+                $fxSide = $out->currency === 'BAM' ? $in : $out;
+                $official = config('banking.fixed_rates_to_bam.'.$fxSide->currency);
+                if ($official !== null) {
+                    $bamSide = $out->currency === 'BAM' ? $out : $in;
+                    $cost = Money::sub(Money::abs($bamSide->amount), FxConverter::convert(Money::abs($fxSide->amount), $official));
+                    if ($out->currency !== 'BAM') {
+                        $cost = Money::neg($cost);
+                    }
+                }
+            }
+            $link = TransferLink::create([
+                'type' => $type,
+                'out_transaction_id' => $out->id,
+                'in_transaction_id' => $in->id,
+                'fee_transaction_id' => $fee?->id,
+                'fx_rate' => $rate,
+                'conversion_cost_bam' => $cost,
+                'linked_by' => 'rule',
+            ]);
+            foreach ([$out, $in] as $tx) {
+                $tx->transfer_link_id = $link->id;
+                $tx->kind = $type;
+                $tx->flow_class = 'internal';
+                $tx->classified_by = 'rule';
+                $tx->match_status = 'matched';
+                $tx->save();
+            }
+            if ($fee) {
+                $fee->kind = 'fee';
+                $fee->flow_class = 'operating';
+                $fee->classified_by = 'rule';
+                $fee->save();
+            }
+
+            return $link;
+        });
+    }
+
+    /** Ručno uparivanje koje je korisnik potvrdio. */
+    public function linkManually(Transaction $out, Transaction $in, string $type, ?Transaction $fee = null): TransferLink
+    {
+        $link = $this->link($type, $out, $in, $fee, $type === 'fx_conversion' ? $this->conversionRate($out, $in) : null);
+        $link->linked_by = 'user';
+        $link->save();
+
+        return $link;
+    }
+
+    /** Računi organizacije (za provjeru da su obje strane „naše“). */
+    public static function accountIds(int $organizationId): array
+    {
+        return BankAccount::where('organization_id', $organizationId)->pluck('id')->all();
+    }
+}

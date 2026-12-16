@@ -32,7 +32,12 @@ class TesseractCliAdapter implements OcrAdapter
             $p->setTimeout(15);
             $p->run();
             $out = $p->getOutput().$p->getErrorOutput();
-            $this->version = preg_match('/tesseract\s+v?([\d.]+)/i', $out, $m) ? $m[1] : trim(strtok($out, "\n") ?: '') ?: null;
+            if (preg_match('/tesseract\s+v?([\d.]+)/i', $out, $m)) {
+                $this->version = $m[1];
+            } else {
+                $first = trim(strtok($out, "\n") ?: '');
+                $this->version = $first === '' ? null : $first;
+            }
         }
 
         return $this->version;

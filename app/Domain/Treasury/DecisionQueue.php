@@ -29,8 +29,7 @@ class DecisionQueue
         $today = $today->copy()->startOfDay();
         $lookahead = (int) config('treasury.decision_lookahead_days', 3);
         $spend = $this->spendToday->calculate($organization, $scenario, $today);
-        $budget = $spend->maxAmountBam; // null kad nije moguće potvrditi: tada se ništa ne predlaže kao sigurno
-        $remainingBudget = $budget;
+        $limit = $today->copy()->addDays($lookahead)->toDateString();
 
         $events = PlanEvent::query()
             ->with('partner')
@@ -38,8 +37,7 @@ class DecisionQueue
             ->where('amount', '<', 0)
             ->whereIn('status', ['planned', 'overdue'])
             ->where(fn ($q) => $q->where('scenario_id', $scenario->id)->orWhereNull('scenario_id'))
-            ->where(fn ($q) => $q->where('expected_on', '<=', $today->copy()->addDays($lookahead)->toDateString())
-                ->orWhere('due_on', '<=', $today->copy()->addDays($lookahead)->toDateString()))
+            ->where(fn ($q) => $q->whereDate('expected_on', '<=', $limit)->orWhereDate('due_on', '<=', $limit))
             ->get()
             ->sortBy([
                 fn ($a, $b) => $b->days_overdue <=> $a->days_overdue,
@@ -48,11 +46,27 @@ class DecisionQueue
             ])
             ->values();
 
+        // Plan već sadrži ove stavke. Ako projekcija drži rezervu, sve planirano je plativo.
+        // Ako postoji manjak ispod rezerve, odgađanjem stavki po prioritetu se manjak zatvara: budžet = zbir stavki − manjak.
+        $sumBam = '0.0000';
+        $amountsBam = [];
+        foreach ($events as $event) {
+            $bam = $this->fx->toBam(Money::abs($event->amount), $event->currency, $today);
+            $amountsBam[$event->id] = $bam;
+            if ($bam !== null) {
+                $sumBam = Money::add($sumBam, $bam);
+            }
+        }
+        $deficit = $spend->confidence === SpendTodayResult::OK ? ($spend->shortfallAmount ?? '0') : null;
+        $budget = $deficit === null ? null : Money::max('0', Money::sub($sumBam, $deficit));
+        $remainingBudget = $budget;
+
         $availableToday = $spend->forecast?->firstDay()['consolidated']['available'] ?? null;
         $items = [];
         foreach ($events as $event) {
             $remaining = Money::abs($event->amount);
-            $remainingBam = $this->fx->toBam($remaining, $event->currency, $today);
+            $remainingBam = $amountsBam[$event->id];
+            $includedToday = $event->expected_on->toDateString() <= $today->toDateString();
             $due = $event->due_on ? Carbon::parse($event->due_on) : null;
             $daysLate = $due && $due->lt($today) ? (int) $due->diffInDays($today) : 0;
             $daysUntil = $due && $due->gte($today) ? (int) $today->diffInDays($due) : null;
@@ -68,9 +82,11 @@ class DecisionQueue
             if ($proposed !== null && $remainingBudget !== null) {
                 $remainingBudget = Money::sub($remainingBudget, $proposed);
             }
-            $balanceAfter = $availableToday !== null && $proposed !== null ? Money::sub($availableToday, $proposed) : null;
-            if ($balanceAfter !== null) {
-                $availableToday = $balanceAfter;
+            // Saldo poslije: današnje raspoloživo već sadrži stavke planirane za danas; odgođeni dio se vraća, plaćanje budućih se oduzima.
+            $balanceAfter = null;
+            if ($availableToday !== null && $remainingBam !== null && $budget !== null) {
+                $availableToday = Money::sub(Money::add($availableToday, $includedToday ? $remainingBam : '0'), $proposed ?? '0');
+                $balanceAfter = $availableToday;
             }
 
             $items[] = [
@@ -179,12 +195,14 @@ class DecisionQueue
             return ['hold', null, 'Nije moguće potvrditi raspoloživi novac: '.implode('; ', $spend->missingInputs)];
         }
         if (Money::cmp($remainingBam, $remainingBudget) <= 0) {
-            return ['pay', $remainingBam, sprintf('Staje u današnju granicu (preostalo %s)', Money::format(Money::sub($remainingBudget, $remainingBam)))];
+            return ['pay', $remainingBam, Money::cmp($spend->shortfallAmount ?? '0', '0') > 0
+                ? sprintf('Staje u plativi iznos uz manjak od %s (preostalo %s)', Money::format($spend->shortfallAmount), Money::format(Money::sub($remainingBudget, $remainingBam)))
+                : 'Projekcija drži rezervu: planirano plaćanje je pokriveno'];
         }
         if (Money::cmp($remainingBudget, '0') > 0) {
-            return ['partial', $remainingBudget, sprintf('Puni iznos premašuje granicu; moguće %s danas, ostatak poslije priliva', Money::format($remainingBudget))];
+            return ['partial', $remainingBudget, sprintf('Puni iznos bi narušio rezervu %s; moguće %s danas, ostatak poslije priliva', Money::format($spend->reserveBam), Money::format($remainingBudget))];
         }
 
-        return ['postpone', null, 'Današnja granica je iskorišćena; plaćanje bi tražilo novi dug ili narušilo rezervu'];
+        return ['postpone', null, sprintf('Plaćanje bi produbilo manjak ispod rezerve (prvi put %s); odgoditi do priliva', $spend->shortfallFirstDate ? Carbon::parse($spend->shortfallFirstDate)->format('d.m.Y') : 'nepoznato')];
     }
 }

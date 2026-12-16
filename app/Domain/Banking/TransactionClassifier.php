@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Domain\Banking;
+
+use App\Domain\Money\Money;
+use App\Models\Transaction;
+use Illuminate\Support\Str;
+
+/**
+ * Klasifikacija transakcije po opisu (pravila iz config/banking.php). Korisnik može ručno promijeniti vrstu
+ * (classified_by = user) i tada je pravila više ne diraju.
+ *
+ * kind: external, internal_transfer, fx_conversion, fx_revaluation, fee, interest, loan_drawdown, loan_principal, owner, cash, unclassified
+ * flow_class: operating, investing, financing, owner, internal, noncash, unclassified
+ */
+class TransactionClassifier
+{
+    public const KIND_FLOW = [
+        'external' => 'operating',
+        'internal_transfer' => 'internal',
+        'fx_conversion' => 'internal',
+        'fx_revaluation' => 'noncash',
+        'fee' => 'operating',
+        'interest' => 'operating',
+        'loan_drawdown' => 'financing',
+        'loan_principal' => 'financing',
+        'owner' => 'owner',
+        'cash' => 'operating',
+        'unclassified' => 'unclassified',
+    ];
+
+    /** @return array{kind: string, flow_class: string} */
+    public function classify(Transaction $tx): array
+    {
+        $desc = Str::ascii(mb_strtolower((string) $tx->description.' '.(string) $tx->counterparty_name));
+        $keywords = config('banking.classification_keywords', []);
+
+        if (Money::isZero($tx->amount) && $this->matches($desc, $keywords['fx_revaluation'] ?? [])) {
+            return ['kind' => 'fx_revaluation', 'flow_class' => 'noncash'];
+        }
+        foreach (['loan_principal', 'loan_drawdown', 'interest', 'fee', 'owner', 'fx_conversion', 'internal_transfer'] as $kind) {
+            if ($this->matches($desc, $keywords[$kind] ?? [])) {
+                if ($kind === 'loan_drawdown' && Money::cmp($tx->amount, '0') < 0) {
+                    continue; // povlačenje kredita je priliv; odliv s tom riječi nije povlačenje
+                }
+                if ($kind === 'loan_principal' && Money::cmp($tx->amount, '0') > 0) {
+                    continue; // otplata je odliv
+                }
+
+                return ['kind' => $kind, 'flow_class' => self::KIND_FLOW[$kind]];
+            }
+        }
+
+        return ['kind' => 'external', 'flow_class' => 'operating'];
+    }
+
+    public function apply(Transaction $tx): Transaction
+    {
+        if ($tx->classified_by === 'user') {
+            return $tx;
+        }
+        $c = $this->classify($tx);
+        $tx->kind = $c['kind'];
+        $tx->flow_class = $c['flow_class'];
+        $tx->classified_by = 'rule';
+
+        return $tx;
+    }
+
+    /** @param list<string> $needles */
+    private function matches(string $haystack, array $needles): bool
+    {
+        foreach ($needles as $n) {
+            if ($n !== '' && str_contains($haystack, $n)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

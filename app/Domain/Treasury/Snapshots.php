@@ -46,20 +46,25 @@ class Snapshots
             return $w;
         }, $this->calendar->thirteenWeeks($forecast));
 
-        return ForecastSnapshot::updateOrCreate(
-            ['organization_id' => $organization->id, 'scenario_id' => $scenario->id, 'as_of' => $asOf->toDateString()],
-            [
-                'horizon_days' => $horizon,
-                'daily' => $daily,
-                'summary' => [
-                    'spend_today' => $spend->toArray(),
-                    'weeks' => $weeks,
-                    'warnings' => $forecast->warnings,
-                    'events_count' => count($forecast->events),
-                    'unassigned_count' => count($forecast->unassigned),
-                ],
-            ]
-        );
+        $snapshot = ForecastSnapshot::query()
+            ->where('organization_id', $organization->id)
+            ->where('scenario_id', $scenario->id)
+            ->whereDate('as_of', $asOf->toDateString())
+            ->first() ?? new ForecastSnapshot(['organization_id' => $organization->id, 'scenario_id' => $scenario->id, 'as_of' => $asOf->toDateString()]);
+        $snapshot->fill([
+            'horizon_days' => $horizon,
+            'daily' => $daily,
+            'summary' => [
+                'spend_today' => $spend->toArray(),
+                'weeks' => $weeks,
+                'warnings' => $forecast->warnings,
+                'events_count' => count($forecast->events),
+                'unassigned_count' => count($forecast->unassigned),
+            ],
+        ]);
+        $snapshot->save();
+
+        return $snapshot;
     }
 
     /**
@@ -94,7 +99,8 @@ class Snapshots
             }
             $transactions = Transaction::query()
                 ->whereIn('bank_account_id', $accountIds)
-                ->whereBetween('booked_on', [$start->toDateString(), $end->toDateString()])
+                ->whereDate('booked_on', '>=', $start->toDateString())
+                ->whereDate('booked_on', '<=', $end->toDateString())
                 ->whereNotIn('kind', ['internal_transfer', 'fx_conversion'])
                 ->get();
             $actualIn = '0';
@@ -113,15 +119,18 @@ class Snapshots
                     $actualOut = Money::add($actualOut, $bam);
                 }
             }
-            $errors[] = ForecastError::updateOrCreate(
-                ['forecast_snapshot_id' => $snapshot->id, 'week_start' => $start->toDateString()],
-                [
-                    'forecast_inflow' => $forecastWeek['complete'] ? $forecastWeek['inflow'] : null,
-                    'forecast_outflow' => $forecastWeek['complete'] ? $forecastWeek['outflow'] : null,
-                    'actual_inflow' => $complete ? $actualIn : null,
-                    'actual_outflow' => $complete ? $actualOut : null,
-                ]
-            );
+            $error = ForecastError::query()
+                ->where('forecast_snapshot_id', $snapshot->id)
+                ->whereDate('week_start', $start->toDateString())
+                ->first() ?? new ForecastError(['forecast_snapshot_id' => $snapshot->id, 'week_start' => $start->toDateString()]);
+            $error->fill([
+                'forecast_inflow' => $forecastWeek['complete'] ? $forecastWeek['inflow'] : null,
+                'forecast_outflow' => $forecastWeek['complete'] ? $forecastWeek['outflow'] : null,
+                'actual_inflow' => $complete ? $actualIn : null,
+                'actual_outflow' => $complete ? $actualOut : null,
+            ]);
+            $error->save();
+            $errors[] = $error;
         }
 
         return $errors;

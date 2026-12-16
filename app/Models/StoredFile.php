@@ -37,7 +37,7 @@ class StoredFile extends Model
         return $this->hasMany(Document::class, 'file_id');
     }
 
-    public function isClean(): bool
+    public function isQuarantineClean(): bool
     {
         return $this->quarantine_status === self::QUARANTINE_CLEAN;
     }

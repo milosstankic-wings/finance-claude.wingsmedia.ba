@@ -51,7 +51,7 @@ trait InvoiceTestHelpers
         $u = User::create(['name' => $email, 'email' => $email, 'password' => 'secret-test', 'organization_id' => $this->org->id]);
         $u->assignRole($role);
 
-        return $u;
+        return $u->fresh();
     }
 
     protected function partner(string $name, ?string $taxId, string $currency = 'BAM', array $extra = []): Partner

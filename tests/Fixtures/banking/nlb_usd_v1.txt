@@ -1,0 +1,38 @@
+                                                                             NLB Banka a.d.
+                                                                             Ekspozitura Brcko
+                                                                             +387 49 216 133
+    BIC    RAZBBA22XXX
+                                                                                                Datum:     14.05.2026
+    IZVOD broj:                     13
+    Customer advice number                                                                      Date
+    Racun:            99900001
+    Account                                                           DEMO FIRMA DOO BRCKO
+                                                                      ULICA TESTNA 1,BRCKO
+    IBAN:             BA39 5620 9999 0000 0001
+                                                                      76100 BRCKO
+    Valuta:           USD
+    Currency
+                      5000310       TRANSAKCIONI RACUNI  PREDUZECA U STR.VAL.(DEPOZITI
+     Datum            Referenca Banke  Opis transakcije                            Valuta               Duguje         Potražuje
+     knjiženja/valute (br. dokumenta) Description of the transaction              (oznaka)               Debit           Credit
+     Booking/Value Date Bank reference                                             Currency
+                                                                                      USD                               1.250,00
+                                                                  Prethodno stanje
+                                                                     Opening balance
+                                                                                       KM                               2.135,00
+     14.05.2026       700000111        Priliv po fakturi 26-3000-000777 TEST KUPAC     USD                  0,00           500,00
+                                       700000112
+     13.05.2026       240000001/26                                                     KM                  0,00           854,00
+     14.05.2026       700000113        Naplata troškova ino banke po nalogu          USD                 12,50             0,00
+     14.05.2026       240000002/26                                                     KM                 21,35             0,00
+                                                                                      USD                 12,50           500,00
+                                                             Ukupan dnevni promet
+                                                               Total Daily Debit/Credit
+                                                                                       KM                 21,35           854,00
+                                                                                      USD                               1.737,50
+                                                                       Novo stanje
+                                                                      Closing balance
+                                                                                       KM                               2.967,65
+    15.05.26 06:10:00 - abrep043 - OBRADA - 403                  RB                                         Strana 1 od  1
+    NAPOMENA: Reklamacije dostaviti u roku od 8 dana. Po isteku tog roka smatracemo da ste saglasni sa stanjem na Vašem racunu kod nas.
+    Informaciju o visini osiguranog depozita možete pogledati na internet stranici: www.aod.ba
