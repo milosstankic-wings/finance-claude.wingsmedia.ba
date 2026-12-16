@@ -136,3 +136,9 @@ Server s PANTHEON-om je u lokalnoj mreži i ne otvara se prema internetu. Mali k
 ## 5. Šta se radi kasnije
 
 Faza 2: magacini, zalihe po lokaciji, nabavna vrijednost prodate robe, POS, pouzeća. Faza 3: plate u zbiru, investicije, krediti, rezultat. Uz svaki skup: način knjiženja POS-a, pouzeća, rabata, carine, povrata i početnih salda, i ko rješava razliku između aplikacije i knjigovodstva.
+
+## 6. Ispravka načina plaćanja, 17.12.2026
+
+Miloš je na pravoj bazi sam pokrenuo `connector/ispravka-jedne-fakture.sql` (26-3000-001614) i `connector/ispravka-preostalih.sql` (53 fakture): `acPayMethod` s `1` (gotovina) na `2` (virmansko). Iznosi i PDV isti; nijedna nije imala red u naplati, blagajni ni fiskalizaciji. Aplikacija i dalje ne piše u PANTHEON. Za vraćanje, brojevi 26-3000-:
+
+000012, 000028, 000065, 000066, 000076, 000078, 000123, 000138, 000209, 000212, 000310, 000335, 000346, 000378, 000393, 000503, 000540, 000614, 000688, 000759, 000760, 000761, 000762, 000799, 000879, 000907, 000969, 001011, 001074, 001116, 001117, 001126, 001147, 001148, 001156, 001279, 001353, 001355, 001365, 001372, 001390, 001488, 001489, 001506, 001508, 001530, 001531, 001533, 001547, 001571, 001574, 001597, 001613, 001614
