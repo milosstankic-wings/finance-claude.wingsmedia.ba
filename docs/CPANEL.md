@@ -89,4 +89,4 @@ Poseban hosting nalog (ne onaj s webshopovima), prazna baza, `APP_DEMO=false`, b
 Odluka Miloša 16.12.2026: `novac.wingsmedia.ba` je na postojećem cPanel nalogu, iako je preporučen poseban. Preostali rizik: kompromitovan webshop na istom nalogu može čitati fajlove aplikacije; prava na fajlovima to ne sprečavaju, jer sve radi pod istim korisnikom.
 - Folder `~/wings-novac`, document root `~/wings-novac/public`, SQLite u WAL režimu, `.env` i baza 600, sve osim `public` zatvoreno za druge korisnike. Cron svake minute.
 - `vendor/` je kopiran s demoa (isti `composer.lock`). Pri nadogradnji važi §10, u `~/wings-novac`, bez ijednog seedera.
-- U WAL režimu se baza ne kopira sa `cp` dok aplikacija radi: koristi `sqlite3 database/database.sqlite "VACUUM INTO 'kopija.sqlite'"`.
+- U WAL režimu se baza ne kopira sa `cp` dok aplikacija radi: koristi `sqlite3 database/database.sqlite ".backup 'kopija.sqlite'"`.
