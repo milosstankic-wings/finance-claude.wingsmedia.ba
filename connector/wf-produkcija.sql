@@ -1,17 +1,9 @@
 /*
-  Wings Finance: veza s pravom bazom WINGSMEDIA. Pokreće administrator baze, jednom; ponovno pokretanje je bezbjedno.
-  Pravi šemu wf, dva pogleda i korisnika wings_finance_ro koji može samo čitati ta dva pogleda. PANTHEON tabele i podatke ne mijenja.
-  PRIJE POKRETANJA: u sljedećem redu upiši svoju lozinku umjesto UPISI_LOZINKU (najmanje 16 znakova, bez apostrofa). Lozinku ne šalji nikome.
+  Wings Finance: veza s pravom bazom WINGSMEDIA, 1. dio: šema wf i dva pogleda. Pokreće administrator baze; ponovno pokretanje je bezbjedno.
+  PANTHEON tabele i podatke ne mijenja. Poslije ovoga ide wf-korisnik.sql.
   Uklanjanje: DROP VIEW wf.izlazne_fakture; DROP VIEW wf.partneri; DROP USER wings_finance_ro; DROP SCHEMA wf; DROP LOGIN wings_finance_ro;
 */
 USE WINGSMEDIA;
-EXEC sp_set_session_context N'wf_lozinka', N'UPISI_LOZINKU';
-GO
-IF DB_NAME() <> 'WINGSMEDIA' OR CAST(SESSION_CONTEXT(N'wf_lozinka') AS nvarchar(128)) = N'UPISI' + N'_LOZINKU' OR LEN(CAST(SESSION_CONTEXT(N'wf_lozinka') AS nvarchar(128))) < 16
-BEGIN
-    RAISERROR('Nista nije uradjeno: upisi lozinku od najmanje 16 znakova na pocetku skripte.', 16, 1);
-    SET NOEXEC ON;
-END
 GO
 IF SCHEMA_ID('wf') IS NULL EXEC('CREATE SCHEMA wf AUTHORIZATION dbo');
 GO
@@ -59,26 +51,4 @@ WHERE m.acDocType IN ('3000', '3020', '3040', '3051', '3400', '3600')
   AND m.adDateInv >= '20260101'
   AND COALESCE(m.adTimeChg, m.adTimeIns) IS NOT NULL;
 GO
--- Korisnik samo za čitanje: pravo SELECT na šemi wf i ništa drugo
-DECLARE @p nvarchar(128) = CAST(SESSION_CONTEXT(N'wf_lozinka') AS nvarchar(128)), @sql nvarchar(max);
-SET @sql = CASE WHEN SUSER_ID('wings_finance_ro') IS NULL THEN N'CREATE' ELSE N'ALTER' END
-         + N' LOGIN wings_finance_ro WITH PASSWORD = N''' + REPLACE(@p, N'''', N'''''') + N''', CHECK_POLICY = ON;';
-EXEC (@sql);
-EXEC sp_set_session_context N'wf_lozinka', NULL;
-IF USER_ID('wings_finance_ro') IS NULL CREATE USER wings_finance_ro FOR LOGIN wings_finance_ro;
-GRANT SELECT ON SCHEMA::wf TO wings_finance_ro;
-GO
--- Provjera kao taj korisnik: pogledi se čitaju, a PANTHEON tabele ne
-SET NOCOUNT ON;
-DECLARE @r TABLE (provjera varchar(60), rezultat varchar(100));
-INSERT INTO @r SELECT 'prijava lozinkom na serveru', CASE WHEN SERVERPROPERTY('IsIntegratedSecurityOnly') = 1 THEN 'ISKLJUCENA: javi Claudeu' ELSE 'ukljucena' END;
-EXECUTE AS USER = 'wings_finance_ro';
-INSERT INTO @r SELECT 'partneri', CAST(COUNT(*) AS varchar(20)) FROM wf.partneri;
-INSERT INTO @r SELECT 'izlazne fakture', CAST(COUNT(*) AS varchar(20)) FROM wf.izlazne_fakture;
-INSERT INTO @r SELECT 'moze citati PANTHEON tabele', CASE WHEN HAS_PERMS_BY_NAME('dbo.tHE_Move', 'OBJECT', 'SELECT') = 1 THEN 'DA: javi Claudeu' ELSE 'ne' END;
-INSERT INTO @r SELECT 'moze mijenjati PANTHEON tabele', CASE WHEN HAS_PERMS_BY_NAME('dbo.tHE_Move', 'OBJECT', 'UPDATE') = 1 THEN 'DA: javi Claudeu' ELSE 'ne' END;
-REVERT;
-SELECT * FROM @r;
-GO
-SET NOEXEC OFF;
-GO
+SELECT 'Pogledi su napravljeni.' AS rezultat, (SELECT COUNT(*) FROM wf.partneri) AS partneri, (SELECT COUNT(*) FROM wf.izlazne_fakture) AS fakture;

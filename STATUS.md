@@ -105,6 +105,6 @@
 ## Ciklus 15 (16.12.2026): priprema za prave podatke
 - Obrisana faktura u PANTHEON-u: spisak ID-eva svakih sat vremena, oznaka na Kontrolama, storno potvrđuje čovjek (uplata se oslobađa). Ponovo unesena faktura s istim brojem se povezuje, ne duplira. Faktura koja čeka partnera vidi se na Kontrolama.
 - Dogovoreni rok po kupcu (Naplata), za fakture na kojima je rok isti dan.
-- `connector/wf-produkcija.sql` (pogledi i korisnik samo za čitanje), `connector/postavi.ps1` (postavljanje na server). Konektor je isproban sa zamjenskim čitanjem; SQL skripta i instalacija na pravom serveru još nisu pokretani.
+- `connector/wf-produkcija.sql` (pogledi) i `connector/wf-korisnik.sql` (korisnik samo za čitanje), `connector/postavi.ps1` (postavljanje na server). Konektor je isproban sa zamjenskim čitanjem; SQL skripta i instalacija na pravom serveru još nisu pokretani.
 - `app:setup` i `banking:add-account` za praznu pravu aplikaciju.
 - Čeka: poseban hosting nalog i adresa za pravu aplikaciju.

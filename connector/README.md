@@ -3,7 +3,7 @@
 Mali PowerShell program koji na Windows računaru u firmi (onom koji vidi `SERVER\DATALAB`) svakih 5 minuta čita odobrene poglede u šemi `wf` i šalje potpisane pakete na Wings Finance. Ne instalira ništa, ne piše u PANTHEON, ne otvara portove.
 
 ## Postavljanje
-1. U SSMS-u na pravoj bazi pokreni `wf-produkcija.sql` (pogledi i korisnik `wings_finance_ro` koji čita samo njih). Prije pokretanja upiši svoju lozinku u skriptu; nikome je ne šalji.
+1. U SSMS-u na pravoj bazi pokreni `wf-produkcija.sql` (šema i pogledi), pa `wf-korisnik.sql` (korisnik `wings_finance_ro` koji čita samo njih). U drugoj skripti upiši svoju lozinku u red `DECLARE @lozinka`; nikome je ne šalji.
 2. Na serveru aplikacije: `php artisan erp:source pantheon` ispisuje tajnu (jednom).
 3. Kopiraj folder `connector` na server s bazom, otvori PowerShell kao administrator i pokreni `powershell -ExecutionPolicy Bypass -File postavi.ps1`. Pita za adresu aplikacije, tajnu i lozinku, provjeri čitanje, pošalje prve podatke i napravi zakazani zadatak na 5 minuta. Tajne ostaju u `C:\wings\connector\config.json`, dostupnom samo administratorima i sistemu.
 4. Dnevnik rada i greške: `C:\wings\connector\connector.log`.
