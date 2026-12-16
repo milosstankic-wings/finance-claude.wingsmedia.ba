@@ -6,7 +6,8 @@ USE WINGSMEDIA;
 SET NOCOUNT ON;
 DECLARE @lozinka nvarchar(128) = N'OVDJE';
 
-DECLARE @sql nvarchar(max), @r TABLE (provjera varchar(60), rezultat varchar(100));
+DECLARE @sql nvarchar(max);
+DECLARE @r TABLE (provjera varchar(60), rezultat varchar(100));
 IF DB_NAME() <> 'WINGSMEDIA' OR LEN(@lozinka) < 16
     SELECT 'Nista nije uradjeno: lozinka mora imati najmanje 16 znakova.' AS rezultat;
 ELSE
