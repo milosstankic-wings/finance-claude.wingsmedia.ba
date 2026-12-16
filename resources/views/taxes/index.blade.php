@@ -17,12 +17,12 @@
                     <td class="{{ $overdue ? 'error' : '' }}">{{ $o->due_on->format('d.m.Y') }}@if ($overdue)<div class="small error">prošlo</div>@endif</td>
                     <td class="num">{{ $o->estimated_amount === null ? 'nepoznato' : Money::format($o->estimated_amount, 'BAM') }}</td>
                     <td class="small muted">
-                        @if ($o->kind === 'vat' && isset($b['output_tax']))
+                        @if ($o->kind === 'vat' && ($b['invoices'] ?? 0) > 0)
                             izlazni {{ Money::format($b['output_tax'], 'BAM') }} − ulazni {{ Money::format($b['input_tax'], 'BAM') }} · {{ $b['invoices'] }} faktura
                             @if (($b['invoices_without_tax'] ?? 0) > 0)<div class="error">{{ $b['invoices_without_tax'] }} bez PDV polja (nije u procjeni)</div>@endif
                             @if (($b['invoices_without_fx'] ?? 0) > 0)<div class="error">{{ $b['invoices_without_fx'] }} bez kursa (nije u procjeni)</div>@endif
                         @elseif ($o->kind === 'vat')
-                            nema faktura u periodu
+                            nema faktura u periodu u aplikaciji; iznos iz prijave unosi knjigovođa
                         @elseif ($o->kind === 'profit_advance')
                             {{ $o->estimated_amount === null ? 'iznos akontacije nije unesen u pravila' : 'iz pravila od '.\Illuminate\Support\Carbon::parse($b['rule_valid_from'] ?? $o->period_start)->format('d.m.Y') }}
                         @else
