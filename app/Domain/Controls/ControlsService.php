@@ -136,6 +136,21 @@ class ControlsService
             }
         }
 
+        // 10. Zalihe: šifre bez potvrđenog mapiranja (kretanja ne ulaze u stanje), mrtva zaliha, artikli u minusu
+        $unmapped = \App\Models\ItemAlias::where('organization_id', $orgId)->whereIn('status', ['pending', 'suggested'])->count();
+        if ($unmapped > 0) {
+            $items[] = new ControlItem('inventory_unmapped', 'warn', 'Šifre zaliha čekaju mapiranje', sprintf('%d šifri iz uvoza nije potvrđeno; njihova kretanja ne ulaze u stanje.', $unmapped), route('inventory.index'), 'Potvrdi mapiranje');
+        }
+        if (\App\Models\Item::where('organization_id', $orgId)->exists()) {
+            $stock = app(\App\Domain\Inventory\StockPosition::class)->build($organization, $today);
+            if ($stock['dead']->isNotEmpty()) {
+                $items[] = new ControlItem('inventory_dead_stock', 'warn', 'Mrtva zaliha', sprintf('%d artikala bez prodaje duže od %d dana, vrijednost po nabavnoj %s.', $stock['dead']->count(), (int) config('inventory.dead_stock_days'), \App\Domain\Money\Money::format($stock['dead']->sum(fn ($r) => $r['value'] ?? '0'), 'BAM')), route('inventory.index'), 'Akcija, povrat dobavljaču ili otpis');
+            }
+            if ($stock['totals']['negative_items'] > 0) {
+                $items[] = new ControlItem('inventory_negative', 'bad', 'Zaliha u minusu', sprintf('%d artikala ima negativno stanje: nepotpuni brojevi u izvoru ili prodaja bez prijema.', $stock['totals']['negative_items']), route('inventory.index'), 'Provjeri izvor i uvezi stanje na dan');
+            }
+        }
+
         $erp = ErpDiscrepancy::where('status', 'open')->orderByDesc('created_at')->limit(50)->get();
         foreach ($erp as $e) {
             $items[] = new ControlItem('erp_discrepancy', 'warn', 'Razlika prema PANTHEON-u', sprintf('%s #%s, polje %s: u aplikaciji „%s“, u ERP-u „%s“.', class_basename($e->subject_type ?? 'zapis'), $e->subject_id, $e->field, $e->app_value, $e->erp_value), null, 'Riješi: ko je u pravu');

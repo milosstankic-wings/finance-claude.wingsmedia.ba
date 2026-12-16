@@ -43,3 +43,12 @@
 - Narudžbe: `OrderPlanSync` (poziva se iz `PlanEventSync`) stavlja nefakturisani dio otvorene narudžbe u plan po `cash_schedule` (avans, ostatak) kao vjerovatan odliv; vezana faktura smanjuje, prijem cijele narudžbe realizuje. Tabela `purchase_simulations`; `purchase_orders` dobija `cash_schedule`, `note`, `created_by`.
 - Ulaz brojeva: mašinski zapis (tačno 4 decimale) se uzima doslovno, korisnički kroz `Money::parse`; kurs uvijek s decimalnom tačkom ili zarezom.
 - Testovi: 179 (178 prolazi, 1 preskočen).
+
+## 16.12.2026 – ciklus 7
+- Zalihe (`/zalihe`, prava `inventory.view` / novo `inventory.edit` za nabavku i direktora): tabele `items`, `item_aliases` (spoljna šifra → artikal, status pending/suggested/mapped/ignored, potvrda uz korisnika i vrijeme), `stock_locations`, `stock_imports`, `stock_movements` (jedinstveno po izvoru i hashu reda), `stock_lots` (serije s datumom prijema, preostalom količinom i nabavnom; `estimated` kad je FIFO procjena ili usklađenje bez prijema).
+- `InventoryImport`: CSV/XLSX kroz OpenSpout, kolone po sinonimima iz `config/inventory.php` (Komoran, Sync, webshop; dopunjava se na stvarnim primjerima). Isti fajl (hash) je duplikat, isti red ne pravi drugo kretanje. Profil `movements` (prijem, prodaja, povrat, transfer, usklađenje) i `snapshot` (stanje na dan → razlika kao usklađenje). Nemapirana šifra ulazi u red za potvrdu; tačno poklapanje SKU/EAN je samo prijedlog. Kretanja ulaze u stanje tek poslije potvrde.
+- `StockLedger`: prijem otvara seriju, izlaz troši najstarije (FIFO procjena kad izvor nema serije), interni transfer prenosi seriju sa starim datumom i nabavnom, manjak ulazi kao negativna procijenjena serija (nepotpuni brojevi se vide, ne skrivaju).
+- `StockPosition`: stanje po lokaciji, starost po brendu u razredima 0–30/31–90/91–180/181–365/366–730/>730, vrijednost po nabavnoj (nepoznata cijena = „nepoznato“, ne nula), mrtva zaliha (bez prodaje > 180 d), nestašica (prodaja u 30 d, stanje ≤ 0) s procjenom izgubljene prodaje, dana pokrivenosti po prodaji 90 d. Rezervisano, u dolasku i avansirano nemaju izvor dok narudžbe nemaju stavke: ne prikazuje se nula. Opseg po brendovima iz `Scope`; izvoz CSV/XLSX.
+- Kontrole: `inventory_unmapped`, `inventory_dead_stock`, `inventory_negative`.
+- Testovi: 183 (182 prolazi, 1 preskočen). Fixture `tests/Fixtures/inventory/komoran_kretanja.csv` je sintetička.
+- Čeka: primjer izvoza iz Komorana/Synca i spisak webshopova (da se sinonimi kolona i vrste dokumenata usklade sa stvarnim fajlovima).

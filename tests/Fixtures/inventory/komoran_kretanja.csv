@@ -1,0 +1,9 @@
+Šifra;EAN;Naziv;Brend;Veličina;Magacin;Datum;Vrsta;Količina;Nabavna cijena;Referenca;Kanal;Na lokaciju
+BTS-001;3850000000011;Papuče BTS Comfort;BTS;38;Glavni;01.03.2026;Prijem;100;12,50;PR-1;;
+BTS-001;3850000000011;Papuče BTS Comfort;BTS;38;Glavni;15.06.2026;Prijem;50;13,00;PR-2;;
+BTS-001;3850000000011;Papuče BTS Comfort;BTS;38;Glavni;20.06.2026;Transfer;30;;TR-1;;Poslovnica Brčko
+BTS-001;3850000000011;Papuče BTS Comfort;BTS;38;Poslovnica Brčko;01.07.2026;Prodaja;10;;R-100;maloprodaja;
+BTS-001;3850000000011;Papuče BTS Comfort;BTS;38;Glavni;10.10.2026;Prodaja;80;;R-200;webshop;
+VES-77;;Čarape Vesna Classic;Vesna;;Glavni;01.02.2025;Prijem;40;3,20;PR-0;;
+VES-77;;Čarape Vesna Classic;Vesna;;Glavni;15.03.2025;Prodaja;5;;R-5;veleprodaja;
+NOVO-9;;Nepoznat artikal;;;Glavni;01.12.2026;Prijem;7;9,00;PR-9;;

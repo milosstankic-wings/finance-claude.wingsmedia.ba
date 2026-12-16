@@ -42,6 +42,8 @@ final class Permissions
     public const PURCHASING_VIEW = 'purchasing.view';
     public const PURCHASING_EDIT = 'purchasing.edit';
     public const INVENTORY_VIEW = 'inventory.view';
+
+    public const INVENTORY_EDIT = 'inventory.edit'; // uvoz, potvrda mapiranja, lokacije
     public const MARKETING_VIEW = 'marketing.view';
 
     // Knjigovodstvo i kontrole
@@ -84,7 +86,7 @@ final class Permissions
             self::ROLE_ADMINISTRACIJA => [
                 self::DOCUMENTS_VIEW, self::DOCUMENTS_UPLOAD, self::INVOICES_VIEW, self::INVOICES_ENTER, self::INVOICES_VERIFY,
                 self::PAYMENTS_PREPARE, self::BANK_VIEW, self::BANK_IMPORT, self::BANK_RECONCILE, self::PLAN_VIEW,
-                self::RECEIVABLES_VIEW_ALL, self::PURCHASING_VIEW, self::CONTROLS_VIEW,
+                self::RECEIVABLES_VIEW_ALL, self::PURCHASING_VIEW, self::CONTROLS_VIEW, self::INVENTORY_VIEW, self::INVENTORY_EDIT,
             ],
             self::ROLE_KNJIGOVODJA => [
                 self::DOCUMENTS_VIEW, self::INVOICES_VIEW, self::BANK_VIEW, self::BANK_RECONCILE, self::CREDIT_VIEW,
@@ -95,7 +97,7 @@ final class Permissions
                 self::RECEIVABLES_VIEW_ASSIGNED, self::RECEIVABLES_PROMISES,
             ],
             self::ROLE_NABAVKA => [
-                self::PURCHASING_VIEW, self::PURCHASING_EDIT, self::INVENTORY_VIEW, self::DOCUMENTS_VIEW,
+                self::PURCHASING_VIEW, self::PURCHASING_EDIT, self::INVENTORY_VIEW, self::INVENTORY_EDIT, self::DOCUMENTS_VIEW,
             ],
             self::ROLE_MARKETING => [
                 self::MARKETING_VIEW, self::INVENTORY_VIEW,

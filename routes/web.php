@@ -3,7 +3,7 @@
 use Illuminate\Support\Facades\Route;
 
 // Navigacija prve verzije: Danas | Fakture | Banke | Obaveze i naplata | Plan 13 sedmica | Kontrole | Postavke
-foreach (['auth', 'today', 'documents', 'invoices', 'receivables', 'banking', 'plan', 'purchasing', 'taxes', 'controls', 'settings'] as $module) {
+foreach (['auth', 'today', 'documents', 'invoices', 'receivables', 'banking', 'plan', 'purchasing', 'inventory', 'taxes', 'controls', 'settings'] as $module) {
     require __DIR__.'/modules/'.$module.'.php';
 }
 
