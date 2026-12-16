@@ -66,6 +66,7 @@ class InvoiceLifecycleTest extends TestCase
         $this->service->approve($inv, $this->ena);
     }
 
+    /** Codex test 7: istovremena potvrda dvije osobe ne može proizvesti duplo odobrenje. */
     public function test_istovremena_potvrda_dvije_osobe_ne_daje_duplo_odobrenje(): void
     {
         $inv = $this->service->create($this->invoiceData(), $this->ena);
@@ -105,6 +106,7 @@ class InvoiceLifecycleTest extends TestCase
         $this->assertTrue($inv->lines_complete);
     }
 
+    /** Codex test 7: drugačiji IBAN blokira potvrdu i odobrenje. */
     public function test_promjena_racuna_dobavljaca_blokira_potvrdu_i_odobrenje(): void
     {
         $partners = app(PartnerService::class);
@@ -139,6 +141,7 @@ class InvoiceLifecycleTest extends TestCase
         $this->service->create($this->invoiceData(['partner_id' => $self->id]), $this->ena);
     }
 
+    /** Codex test 7: nečitljiv iznos nikad nije nula. */
     public function test_necitljiv_iznos_se_ne_prihvata_kao_nula(): void
     {
         $this->expectException(InvoiceRuleViolation::class);

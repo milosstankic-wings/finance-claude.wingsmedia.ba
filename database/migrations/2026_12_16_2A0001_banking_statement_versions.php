@@ -13,9 +13,12 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('statements', function (Blueprint $table) {
-            $table->dropUnique(['bank_account_id', 'fiscal_year', 'statement_number']);
+            // Prvo novi indeksi, pa brisanje starog: MySQL ne dozvoljava brisanje jedinog indeksa koji nosi strani ključ bank_account_id.
             $table->unique(['bank_account_id', 'fiscal_year', 'statement_number', 'content_hash'], 'statements_number_content_unique');
             $table->index(['bank_account_id', 'fiscal_year', 'statement_number'], 'statements_number_index');
+        });
+        Schema::table('statements', function (Blueprint $table) {
+            $table->dropUnique(['bank_account_id', 'fiscal_year', 'statement_number']);
         });
     }
 

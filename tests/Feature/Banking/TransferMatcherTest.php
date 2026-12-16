@@ -14,6 +14,7 @@ use App\Models\TransferLink;
  */
 class TransferMatcherTest extends BankingTestCase
 {
+    /** Codex test 3: interni prenos 67.000 KM ne mijenja konsolidovani tok. */
     public function test_interni_prenos_67000_ne_mijenja_konsolidovani_tok(): void
     {
         $nlb = $this->account('NLB KM', 'BAM', '100000.00', '11111111');
@@ -40,6 +41,7 @@ class TransferMatcherTest extends BankingTestCase
         $this->assertSame('internal', Transaction::where('amount', '-67000.0000')->value('flow_class'));
     }
 
+    /** Codex test 3: kredit 100.000 ne povećava prodaju; otplata glavnice 90.000 utiče na novac, ne na poslovni rashod. */
     public function test_kredit_nije_prodaja_a_otplata_glavnice_nije_poslovni_rashod(): void
     {
         $nlb = $this->account('NLB KM', 'BAM', '20000.00', '11111111');
@@ -62,6 +64,7 @@ class TransferMatcherTest extends BankingTestCase
         $this->assertSame('financing', Transaction::where('amount', '-90000.0000')->value('flow_class'));
     }
 
+    /** Codex test 4: konverzija i plaćanje iz deviza daju jedan eksterni odliv plus naknadu. */
     public function test_konverzija_i_placanje_iz_deviza_su_jedan_eksterni_odliv_plus_naknada(): void
     {
         $km = $this->account('NLB KM', 'BAM', '50000.00', '11111111');
@@ -90,6 +93,7 @@ class TransferMatcherTest extends BankingTestCase
         $this->assertSame('0.0000', $summary['inflows_external']);
     }
 
+    /** Codex test 4: kursna razlika bez kretanja valute nije novčani tok. */
     public function test_kursna_razlika_bez_kretanja_valute_nije_tok(): void
     {
         $usd = $this->account('NLB USD', 'USD', '41.11', '44444444');

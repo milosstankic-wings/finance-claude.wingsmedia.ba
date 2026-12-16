@@ -61,3 +61,10 @@
 - Kontrole: `courier_unremitted` (isporučeno prije više od 14 dana bez obračuna), `courier_unpaid`, `courier_discrepancy`, `courier_unmatched`.
 - Testovi: 188 (187 prolazi, 1 preskočen). Fixture u `tests/Fixtures/courier/` je sintetička.
 - Čeka: stvarni izvoz pošiljki i obračun iz X Expressa (sinonimi kolona i statusi se usklađuju na njima); pristup X Express API-ju ako postoji.
+
+## 16.12.2026 – ciklus 9
+- Priprema demoa za cPanel: migracije i cijela suita provjerene na MySQL 8.0 (lokalno); ispravljena migracija `2026_12_16_2A0001` (MySQL ne dozvoljava brisanje indeksa koji nosi strani ključ prije nego što postoji zamjena) i proširen `statements.statement_number` na 60 znakova (CSV izvoz daje 25; SQLite to ne provjerava, MySQL odbija). `docs/CPANEL.md` dopunjen: raspored crona, demo seed, provjere prije deploya i kontrolna lista prvog pokretanja. `robots.txt` zabranjuje indeksiranje.
+- `OperationsDemoSeeder` (u `DatabaseSeeder`): demo zaliha (Komoran) i kurira (X Express) iz sintetičkih fajlova u `database/seeders/data`, jer paket za cPanel ne nosi `tests/`.
+- Kontrole za codex test 9: `erp_missing` / `erp_stale` (posljednji paket stariji od `treasury.erp_max_lag_days`, prikazuje datum zadnjeg pouzdanog presjeka) i `locked_period_change` (fakture, izvodi i raspodjele unesene poslije zaključavanja s datumom u zaključanom periodu: crveno, ne tiho). Imenovani test `test_codex_9_…`; testovi 3, 4 i 7 dobili oznake u postojećim testovima.
+- Testovi: 189 (188 prolazi, 1 preskočen) na SQLite i MySQL 8.
+- Čeka Miloša: cPanel (PHP, poddomen, MySQL, način prenosa), PANTHEON upiti, Entra registracija, stvarni primjeri u `samples/private/`, odobrenje za font.

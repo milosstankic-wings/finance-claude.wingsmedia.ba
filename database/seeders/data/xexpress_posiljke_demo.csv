@@ -1,0 +1,5 @@
+Broj pošiljke;Referenca;Primalac;Otkup;Status;Datum slanja;Datum isporuke;Datum povrata
+XE1001;IF-2026-501;Kupac Jedan;117,00;Isporučeno;01.12.2026;03.12.2026;
+XE1002;WEB-7781;Kupac Dva;58,50;Isporučeno;01.12.2026;04.12.2026;
+XE1003;;Kupac Tri;99,00;Vraćeno;02.12.2026;;09.12.2026
+XE1004;IF-2026-999;Nepoznati Kupac;40,00;U dostavi;14.12.2026;;

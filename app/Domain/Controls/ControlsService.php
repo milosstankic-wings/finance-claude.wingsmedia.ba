@@ -170,6 +170,30 @@ class ControlsService
             $items[] = new ControlItem('courier_unmatched', 'warn', 'Pošiljke bez fakture', sprintf('%d pošiljki nema izlaznu fakturu u aplikaciji; otkup se ne može zatvoriti na kupca.', $unmatched), route('courier.index', ['status' => 'unmatched']), 'Veži ručno ili označi bez fakture');
         }
 
+        // 12. ERP kasni: posljednji paket stariji od dozvoljenog; prikazuje se datum zadnjeg pouzdanog presjeka (codex test 9)
+        $erpLag = (int) config('treasury.erp_max_lag_days', 2);
+        foreach (\App\Models\ErpSource::where('organization_id', $orgId)->get() as $src) {
+            $lastAt = $src->last_package_at ? \Illuminate\Support\Carbon::parse($src->last_package_at) : null;
+            $cutoff = $src->last_reliable_cutoff ? \Illuminate\Support\Carbon::parse($src->last_reliable_cutoff)->format('d.m.Y') : 'nepoznat';
+            if ($lastAt === null) {
+                $items[] = new ControlItem('erp_missing', 'warn', 'ERP nije povezan', sprintf('%s nikad nije poslao paket; fakture i otvorene stavke iz ERP-a nisu u aplikaciji. Zadnji pouzdan presjek: %s.', $src->name, $cutoff), route('today'), 'Pokreni izvoz iz ERP-a');
+            } elseif ((int) $lastAt->diffInDays($today) > $erpLag) {
+                $items[] = new ControlItem('erp_stale', 'warn', 'ERP kasni', sprintf('%s: posljednji paket %s (%d dana), dozvoljeno %d. Zadnji pouzdan presjek: %s.', $src->name, $lastAt->format('d.m.Y H:i'), (int) $lastAt->diffInDays($today), $erpLag, $cutoff), route('today'), 'Provjeri izvoz iz ERP-a');
+            }
+        }
+
+        // 13. Zaključan period se ne mijenja tiho: dokumenti i raspodjele unesene poslije zaključavanja, a s datumom u zaključanom periodu
+        $latestLock = PeriodLock::where('organization_id', $orgId)->orderByDesc('period_end')->first();
+        if ($latestLock) {
+            $end = $latestLock->period_end->toDateString();
+            $invAfter = Invoice::where('organization_id', $orgId)->whereDate('issue_date', '<=', $end)->where('created_at', '>', $latestLock->locked_at)->count();
+            $stAfter = Statement::whereHas('bankAccount', fn ($q) => $q->where('organization_id', $orgId))->whereDate('statement_date', '<=', $end)->where('created_at', '>', $latestLock->locked_at)->count();
+            $allocAfter = \App\Models\Allocation::whereHas('invoice', fn ($q) => $q->where('organization_id', $orgId)->whereDate('issue_date', '<=', $end))->where('created_at', '>', $latestLock->locked_at)->count();
+            if ($invAfter + $stAfter + $allocAfter > 0) {
+                $items[] = new ControlItem('locked_period_change', 'bad', 'Promjene u zaključanom periodu', sprintf('Period do %s zaključan %s (%s), a poslije toga uneseno: %d faktura, %d izvoda, %d raspodjela s datumom u tom periodu. Knjigovođa mora znati.', $latestLock->period_end->format('d.m.Y'), $latestLock->locked_at->format('d.m.Y'), $latestLock->source === 'erp' ? 'ERP' : 'knjigovođa', $invAfter, $stAfter, $allocAfter), route('controls.index'), 'Uskladi s knjigovođom ili storniraj');
+            }
+        }
+
         $erp = ErpDiscrepancy::where('status', 'open')->orderByDesc('created_at')->limit(50)->get();
         foreach ($erp as $e) {
             $items[] = new ControlItem('erp_discrepancy', 'warn', 'Razlika prema PANTHEON-u', sprintf('%s #%s, polje %s: u aplikaciji „%s“, u ERP-u „%s“.', class_basename($e->subject_type ?? 'zapis'), $e->subject_id, $e->field, $e->app_value, $e->erp_value), null, 'Riješi: ko je u pravu');

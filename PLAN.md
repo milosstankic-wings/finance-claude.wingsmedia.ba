@@ -23,8 +23,8 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 - ✅ Ekrani Danas i Kontrole (izuzeci s razlogom i linkom, zatvoreni periodi)
 - ⛔ Mail ingest (Microsoft Graph) (čeka registraciju aplikacije u Entra ID, `docs/M365.md`)
 - ✅ PANTHEON: format paketa, HMAC prijem, uvoz iz fajla, konektor; ⛔ pogledi `wf.*` i API adapter (čeka rezultate upita iz `docs/PANTHEON.md`)
-- 🟨 Obavezni testovi iz CODEX.md: 1–8 pokriveni; 9 (PANTHEON uparivanje) čeka podatke
-- ⛔ Demo deploy na finance-claude.wingsmedia.ba (čeka cPanel: PHP verzija, poddomen, MySQL)
+- ✅ Obavezni testovi iz CODEX.md 1–9 imaju imenovane testove (oznaka „Codex test N“ u docblocku); paralelni pilot na zaključenom mjesecu čeka stvarne podatke
+- 🟨 Demo deploy na finance-claude.wingsmedia.ba: paket iz CI, uputstvo `docs/CPANEL.md`, demo seed i migracije provjereni na MySQL 8; čeka cPanel podatke (PHP verzija, poddomen, MySQL)
 
 - ✅ Izvoz CSV/XLSX filtriranog s ekrana Fakture, Obaveze, Banke (račun), Plan (događaji, 13 sedmica); svaki izvoz u exports_log, osjetljivi traže posebno pravo
 

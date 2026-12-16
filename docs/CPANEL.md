@@ -28,13 +28,15 @@ Ako cPanel ne dozvoljava document root van `public_html`, subdomen se usmjeri na
 4. Document root subdomena → `current/public`.
 5. Migracije i seed (demo baza, sintetički podaci) preko cron „jednom“ unosa ili Terminal ikone u cPanelu ako postoji:
    `cd ~/wings-finance/current && php artisan migrate --force && php artisan db:seed --force`
+   Seed pravi demo naloge (`milos@demo.local`, `ena@demo.local`, `knjigovodja@demo.local` …, lozinka `demo1234`, promijeniti odmah), banke i izvode, fakture, plan, zalihe (Komoran demo) i kurira (X Express demo) iz `database/seeders/data`. Seed je idempotentan: ponovno pokretanje ne duplira.
+   Zatim `php artisan optimize` (config, route i view keš) i `php artisan storage:unlink` nije potreban: privatni dokumenti se ne služe direktno.
 6. Provjera: `https://finance-claude.wingsmedia.ba/up` vraća 200; prijava sa demo nalogom; uključi MFA za direktora.
 
 ## 4. Cron
 ```
 * * * * * cd /home/<nalog>/wings-finance/current && /usr/local/bin/php artisan schedule:run >> /dev/null 2>&1
 ```
-Raspored u `routes/console.php` pokreće red poslova u serijama, mail:poll, treasury:snapshot, backup. Putanju do PHP-a provjeri u Select PHP Version (obično `/usr/local/bin/ea-php83` ili `/opt/cpanel/ea-php83/root/usr/bin/php`).
+Raspored u `routes/console.php`: red poslova u serijama svakih 5 min (`queue:work --stop-when-empty --max-time=240`), OCR svakih 5 min, prijem mejla svakih 10 min (tek kad je `MAIL_INGEST_DRIVER=graph`), uparivanje u 06:10, porezi 06:20, presjek plana 06:30 (Europe/Sarajevo). Nema trajnog procesa. Putanju do PHP-a provjeri u Select PHP Version (obično `/usr/local/bin/ea-php83` ili `/opt/cpanel/ea-php83/root/usr/bin/php`).
 
 ## 5. Nova verzija
 Backup baze (phpMyAdmin → Export ili `mysqldump` kroz cron jednom) → raspakuj novi paket u `releases/<nova>` → `.env` i `storage` simlink/kopija → `php artisan migrate --force` → prebaci `current` → `php artisan optimize`. Rollback: vrati `current` na prethodnu verziju i vrati backup baze ako je migracija mijenjala šemu.
@@ -47,3 +49,16 @@ Backup baze (phpMyAdmin → Export ili `mysqldump` kroz cron jednom) → raspaku
 
 ## 7. Backup
 Dnevni `mysqldump` + `shared/storage` u arhivu, šifrovanje, prenos van servera (R2/S3) kroz raspored; mjesečni test vraćanja u čistu bazu.
+
+## 8. Provjereno prije deploya (16.12.2026)
+- Migracije i cijela test suita prolaze na MySQL 8.0 (lokalno `D:\dev\mysql80`, baza `wings_test`, utf8mb4). Razlike prema SQLite-u koje su ispravljene: redoslijed brisanja indeksa uz strani ključ u `2026_12_16_2A0001_banking_statement_versions`; `statements.statement_number` proširen na 60 znakova (`2026_12_16_800001`), jer CSV izvoz daje broj od 25 znakova koji je SQLite prećutno primao.
+- `public/robots.txt` zabranjuje indeksiranje; `/up` je provjera zdravlja bez prijave.
+- Font Klarna Greek: aplikacija ga učitava sa wingsmedia.ba, što preglednik blokira (CORS). Na demou ga treba kopirati u `public/fonts/` (čeka odobrenje Miloša) i promijeniti `@font-face` u `public/css/app.css`; dotad je u upotrebi sistemski zamjenski font.
+- Paket iz GitHub Actions (`wings-finance-package`) ne sadrži `tests/`, `samples/`, `.env` ni privatne fajlove; demo podaci su u `database/seeders/data` (sintetički).
+
+## 9. Kontrolna lista prvog pokretanja demoa
+1. `/up` vraća 200.
+2. Prijava kao `milos@demo.local`, promjena lozinke, uključen TOTP.
+3. Danas: tri računa s izvodima, plan 13 sedmica s rezervom 60.000 KM, kontrole bez crvenih stavki osim namjerno ostavljenih demo primjera (izvod na provjeri, šifra zaliha bez mapiranja, pošiljka bez fakture).
+4. Fakture → učitaj PDF iz `samples/` (sintetički) → OCR red obrađen kroz cron u roku 5 minuta.
+5. Izvoz CSV s ekrana Naplata radi; marketing nalog ne vidi plate ni preko `/plan?export=csv`.
