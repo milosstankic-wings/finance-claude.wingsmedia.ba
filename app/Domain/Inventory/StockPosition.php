@@ -12,12 +12,14 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * Stanje i starost zaliha (codex 5). Fizičko = zbir kretanja; raspoloživo = fizičko − rezervisano (rezervacije još nema izvora:
- * nedostupno, ne nula); u dolascima i avansirano dolaze iz narudžbi (nedostupno dok narudžbe nemaju stavke).
+ * Stanje i starost zaliha (codex 5). Fizičko = zbir kretanja; raspoloživo = fizičko − rezervisano; rezervisano, u dolasku i
+ * avansirano dolaze iz StockCommitments i ostaju null kad nema izvora (nedostupno nije nula).
  * Starost po seriji (datum prvog prijema, preostala količina), vrijednost po nabavnoj; procjena označena.
  */
 class StockPosition
 {
+    public function __construct(private readonly StockCommitments $commitments) {}
+
     public static function bucket(Carbon $receivedOn, Carbon $today): string
     {
         $days = (int) $receivedOn->diffInDays($today);
@@ -51,10 +53,12 @@ class StockPosition
         $sales90 = StockMovement::whereIn('item_id', $ids)->where('kind', 'sale')->whereDate('moved_on', '>=', $today->copy()->subDays(90)->toDateString())
             ->selectRaw('item_id, sum(quantity) as qty')->groupBy('item_id')->pluck('qty', 'item_id');
 
+        $commit = $this->commitments->build($organization);
+        $oneLocation = ! empty($filters['location_id']); // rezervacija nema lokaciju, pa se po lokaciji ne zna
         $aging = [];
-        $totals = ['quantity' => '0', 'value' => '0', 'value_unknown_items' => 0, 'estimated_lots' => 0, 'negative_items' => 0];
+        $totals = ['oversold_items' => 0, 'quantity' => '0', 'value' => '0', 'value_unknown_items' => 0, 'estimated_lots' => 0, 'negative_items' => 0];
         $deadDays = (int) config('inventory.dead_stock_days', 180);
-        $rows = $items->map(function (Item $item) use ($lots, $physical, $lastSale, $recentSales, $sales90, $today, $buckets, &$aging, &$totals, $deadDays) {
+        $rows = $items->map(function (Item $item) use ($lots, $physical, $lastSale, $recentSales, $sales90, $today, $buckets, &$aging, &$totals, $deadDays, $commit, $oneLocation) {
             $qty = '0';
             $byLocation = [];
             foreach ($physical->get($item->id, collect()) as $p) {
@@ -104,7 +108,18 @@ class StockPosition
             $daysNoSale = $last ? (int) Carbon::parse($last)->diffInDays($today) : null;
             $daily90 = Money::div(Money::abs((string) ($sales90->get($item->id) ?? '0')), '90', 6);
 
+            $reserved = $commit['reserved'] === null || $oneLocation ? null : ($commit['reserved'][$item->id] ?? '0.000');
+            $available = $reserved === null ? null : bcsub($qty, $reserved, 3);
+            if ($available !== null && Money::cmp($reserved, '0') > 0 && Money::cmp($available, '0') < 0) {
+                $totals['oversold_items']++;
+            }
+            // Otvorena narudžba bez stavki, istog ili nepoznatog brenda: dolazak ovog artikla se ne zna, pa nije nula.
+            $incomingUnknown = $commit['orders_without_lines']->contains(fn ($o) => $o->brand === null || $item->brand === null || mb_strtolower($o->brand) === mb_strtolower($item->brand));
+            $incoming = $commit['incoming'][$item->id] ?? null;
+
             return [
+                'reserved' => $reserved, 'available' => $available, 'incoming' => $incoming['quantity'] ?? ($incomingUnknown ? null : '0.000'), 'incoming_partial' => $incoming !== null && $incomingUnknown,
+                'expected_on' => $incoming['expected_on'] ?? null, 'prepaid' => $commit['prepaid'][$item->id] ?? [],
                 'item' => $item, 'quantity' => $qty, 'by_location' => $byLocation, 'age' => $age, 'value' => $valueUnknown ? null : Money::round($value), 'value_partial' => $valueUnknown && ! Money::isZero($value) ? Money::round($value) : null,
                 'estimated' => $estimated, 'oldest' => $oldest, 'last_sale' => $last ? Carbon::parse($last) : null, 'days_no_sale' => $daysNoSale,
                 'dead' => Money::cmp($qty, '0') > 0 && ($daysNoSale === null ? ($oldest !== null && (int) $oldest->diffInDays($today) > $deadDays) : $daysNoSale > $deadDays),
@@ -127,7 +142,7 @@ class StockPosition
             'items' => $rows, 'aging' => $aging, 'totals' => $totals,
             'dead' => $rows->filter(fn ($r) => $r['dead'])->sortByDesc(fn ($r) => $r['value'] ?? '0')->values(),
             'shortages' => $rows->filter(fn ($r) => $r['shortage'])->values(),
-            'unmapped' => $unmapped,
+            'unmapped' => $unmapped, 'commitments' => $commit,
             'locations' => \App\Models\StockLocation::where('organization_id', $organization->id)->orderBy('name')->get(),
         ];
     }

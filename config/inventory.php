@@ -24,10 +24,22 @@ return [
         'currency' => ['valuta', 'currency'],
         'date' => ['datum', 'date', 'datum dokumenta'],
         'kind' => ['vrsta', 'tip', 'type', 'kind', 'dokument'],
-        'reference' => ['referenca', 'reference', 'broj dokumenta', 'dokument br', 'order', 'narudzba', 'narudžba'],
+        'reference' => ['referenca', 'reference', 'broj dokumenta', 'dokument br', 'broj narudzbe', 'order number', 'order id', 'order', 'narudzba', 'narudžba'],
+        'status' => ['status', 'status narudzbe', 'order status'],
+        'shipped' => ['otpremljeno', 'isporuceno', 'poslato', 'shipped'],
+        'unit_price' => ['cijena', 'cena', 'jedinicna cijena', 'price', 'unit price'],
         'channel' => ['kanal', 'channel', 'prodajni kanal'],
         'to_location' => ['na lokaciju', 'u magacin', 'to location', 'odrediste', 'odredište'],
     ],
+    // Status narudžbe kupca u fajlu → status u aplikaciji. Neprepoznat status se prijavljuje, a roba ostaje rezervisana.
+    'reservations_max_age_days' => 3, // stariji uvoz narudžbi kupaca: raspoloživo se prijavljuje kao zastarjelo
+
+    'order_statuses' => [
+        'open' => ['otvorena', 'otvoreno', 'nova', 'novo', 'na cekanju', 'u obradi', 'u pripremi', 'potvrđena', 'potvrdjena', 'rezervisano', 'placeno', 'pending', 'processing', 'on hold', 'open', 'new', 'paid'],
+        'shipped' => ['poslato', 'poslana', 'otpremljeno', 'otpremljena', 'isporuceno', 'isporucena', 'zavrseno', 'zavrsena', 'shipped', 'delivered', 'completed', 'fulfilled'],
+        'cancelled' => ['otkazano', 'otkazana', 'stornirano', 'stornirana', 'ponisteno', 'vraceno', 'cancelled', 'canceled', 'refunded', 'failed'],
+    ],
+
     // Vrijednost u koloni „vrsta“ → vrsta kretanja
     'kinds' => [
         'receipt' => ['prijem', 'primka', 'ulaz', 'receipt', 'nabavka', 'purchase'],

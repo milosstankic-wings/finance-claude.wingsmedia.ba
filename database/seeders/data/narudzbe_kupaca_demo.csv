@@ -1,0 +1,7 @@
+Broj narudžbe;Datum;Šifra;Naziv;Količina;Otpremljeno;Status;Kanal
+WEB-7790;14.12.2026;BTS-001;Papuče BTS Comfort;6;;u obradi;webshop
+WEB-7791;14.12.2026;BTS-001;Papuče BTS Comfort;4;1;otvorena;webshop
+WEB-7792;15.12.2026;VES-77;Čarape Vesna Classic;10;;na čekanju;webshop
+WEB-7788;10.12.2026;BTS-001;Papuče BTS Comfort;9;9;isporučeno;webshop
+WEB-7789;11.12.2026;VES-77;Čarape Vesna Classic;8;;otkazano;webshop
+WEB-7793;15.12.2026;VES-77;Čarape Vesna Classic;2;;provjeriti;webshop

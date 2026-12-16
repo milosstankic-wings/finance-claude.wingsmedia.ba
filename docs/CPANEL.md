@@ -62,3 +62,15 @@ Dnevni `mysqldump` + `shared/storage` u arhivu, šifrovanje, prenos van servera 
 3. Danas: tri računa s izvodima, plan 13 sedmica s rezervom 60.000 KM, kontrole bez crvenih stavki osim namjerno ostavljenih demo primjera (izvod na provjeri, šifra zaliha bez mapiranja, pošiljka bez fakture).
 4. Fakture → učitaj PDF iz `samples/` (sintetički) → OCR red obrađen kroz cron u roku 5 minuta.
 5. Izvoz CSV s ekrana Naplata radi; marketing nalog ne vidi plate ni preko `/plan?export=csv`.
+
+## 10. Stvarno stanje demoa (16.12.2026)
+Demo je postavljen jednostavnije nego u §2: aplikacija je direktno u `~/wings-finance`, document root poddomena je `~/wings-finance/public`, baza je SQLite (`database/database.sqlite`). Cron: `schedule:run` svake minute.
+
+Nova verzija, kroz File Manager i Terminal:
+1. Upload paketa u `~/wings-finance`.
+2. `cp -p database/database.sqlite database/prije-$(date +%Y%m%d%H%M).sqlite`
+3. Raspakuj preko postojećeg. Paket ne smije sadržati `.env`, `database/database.sqlite`, `storage/` ni `public/.htaccess` (cPanel u njega dopisuje PHP podešavanja).
+4. `php artisan migrate --force`, po potrebi samo novi demo seeder (`php artisan db:seed --class=… --force`), zatim `php artisan optimize`.
+5. Provjeri `/up`, prijavu i ekrane koji su mijenjani.
+
+PHP verzija se ne mijenja: dijele je webshopovi na istom nalogu.

@@ -37,6 +37,11 @@ class PurchaseOrder extends Model
         return $this->belongsTo(Partner::class);
     }
 
+    public function lines(): HasMany
+    {
+        return $this->hasMany(PurchaseOrderLine::class)->orderBy('line_no');
+    }
+
     public function receipts(): HasMany
     {
         return $this->hasMany(GoodsReceipt::class);

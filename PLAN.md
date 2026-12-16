@@ -5,7 +5,7 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 ## Faza 0 – temelj
 - ✅ Specifikacija i arhitektura (`docs/`)
 - ✅ Laravel 13 skelet, SQLite lokalno, git
-- 🟨 GitHub repozitorij `finance-claude.wingsmedia.ba` (postoji; posljednji commiti čekaju push) i veza s Claude projektom (čeka `/send-to-project`)
+- ✅ GitHub repozitorij `finance-claude.wingsmedia.ba` i veza s Claude projektom
 - ✅ Uloge, prava, MFA (TOTP), bez registracije, audit log
 - ✅ Demo seed sa sintetičkim podacima (org, korisnici, računi, 91 izvod, dokumenti, fakture, plan)
 - ✅ Navigacija: Danas | Fakture | Banke | Obaveze i naplata | Plan 13 sedmica | Kontrole | Postavke
@@ -24,7 +24,7 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 - ⛔ Mail ingest (Microsoft Graph) (čeka registraciju aplikacije u Entra ID, `docs/M365.md`)
 - ✅ PANTHEON: format paketa, HMAC prijem, uvoz iz fajla, konektor; ⛔ pogledi `wf.*` i API adapter (čeka rezultate upita iz `docs/PANTHEON.md`)
 - ✅ Obavezni testovi iz CODEX.md 1–9 imaju imenovane testove (oznaka „Codex test N“ u docblocku); paralelni pilot na zaključenom mjesecu čeka stvarne podatke
-- 🟨 Demo deploy na finance-claude.wingsmedia.ba: paket iz CI, uputstvo `docs/CPANEL.md`, demo seed i migracije provjereni na MySQL 8; čeka cPanel podatke (PHP verzija, poddomen, MySQL)
+- ✅ Demo na https://finance-claude.wingsmedia.ba (16.12.2026): SQLite, cron uključen, sintetički podaci; postupak u `docs/CPANEL.md` §10
 
 - ✅ Izvoz CSV/XLSX filtriranog s ekrana Fakture, Obaveze, Banke (račun), Plan (događaji, 13 sedmica); svaki izvoz u exports_log, osjetljivi traže posebno pravo
 
@@ -36,7 +36,8 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 - ✅ Nabavka: ekran Nabavka sa simulatorom proforme (roba, popust, kurs, avans i ostatak, prevoz, carina, špedicija, uvozni PDV s povratom, kursni rizik, kamata, MOQ i pakovanje, sezona, budžet) i četiri varijante s najnižim saldom, datumom, potrebnim kreditom i količinom koja staje u budžet; sačuvane simulacije; narudžba iz varijante; nefakturisane narudžbe u planu kao vjerovatan odliv po rasporedu novca; vezivanje faktura i prijema umanjuje plan
 - ✅ Zalihe: uvoz iz fajla (CSV/XLSX, Komoran/Sync/webshop) idempotentan po hashu fajla i reda; spoljne šifre se mapiraju na artikal uz potvrdu (prijedlog po SKU/EAN, nikad tiho); serije po prijemu s preostalom količinom (FIFO procjena označena, transfer ne podmlađuje); stanje po lokaciji, starost 0–30…>730 po brendu, vrijednost po nabavnoj, mrtva zaliha, nestašice s procjenom izgubljene prodaje, dana pokrivenosti; profil „stanje na dan“ knjiži razliku kao usklađenje; kontrole
 - ✅ Kuriri (X Express): uvoz pošiljki i obračuna, pošiljka se veže za izlaznu fakturu (broj, narudžba ili kupac + iznos), otkup po obračunu zatvara fakturu kupca kao dokumentovanu gotovinu, neto obračuna je potraživanje od kurira koje uplata zatvara; isporučeno a nedoznačeno, neslaganja (otkup, neto, provizija), plan: otkup umjesto fakture do obračuna; kontrole
-- ⬜ Rezervisano/u dolasku/avansirano iz narudžbi po stavkama (čeka primjere izvoza iz Komorana i webshopova); X Express API kad bude dostupan
+- ✅ Rezervisano, raspoloživo, u dolasku i avansirano po artiklu: stavke narudžbi dobavljaču (ručno ili iz fajla, šifra dobavljača se mapira uz potvrdu), prijem po stavkama, narudžbe kupaca iz fajla kao rezervacije, plaćeni avans raspoređen na robu koja nije stigla; nepoznato se prikazuje kao nepoznato; kontrole. Kolone i statusi se usklađuju kad stignu stvarni izvozi iz Komorana i webshopova
+- ⬜ X Express API kad bude dostupan
 ## Faza 3 – profitabilnost
 ## Faza 4 – Brain, AI, MCP
 

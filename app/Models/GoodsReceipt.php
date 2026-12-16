@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class GoodsReceipt extends Model
 {
@@ -32,6 +33,11 @@ class GoodsReceipt extends Model
     public function partner(): BelongsTo
     {
         return $this->belongsTo(Partner::class);
+    }
+
+    public function lines(): HasMany
+    {
+        return $this->hasMany(GoodsReceiptLine::class);
     }
 
     public function document(): BelongsTo

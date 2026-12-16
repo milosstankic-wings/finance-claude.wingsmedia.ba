@@ -14,10 +14,11 @@ class SpreadsheetReader
     /** @return array{headers: list<string>, rows: list<array<string, string>>} */
     public function read(string $path): array
     {
+        // Fajl poslat kroz pregledač nema ekstenziju (php....tmp), pa XLSX prepoznajemo po sadržaju (zip potpis).
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-        $reader = match ($ext) {
-            'xlsx' => new XlsxReader,
-            'csv', 'txt' => new CsvReader(new CsvOptions(FIELD_DELIMITER: $this->delimiter($path))),
+        $reader = match (true) {
+            file_get_contents($path, false, null, 0, 4) === "PK\x03\x04" => new XlsxReader,
+            in_array($ext, ['csv', 'txt', 'tmp', ''], true) => new CsvReader(new CsvOptions(FIELD_DELIMITER: $this->delimiter($path))),
             default => throw new RuntimeException('Podržani su CSV i XLSX fajlovi.'),
         };
         $reader->open($path);

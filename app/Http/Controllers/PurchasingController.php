@@ -8,13 +8,17 @@ use App\Domain\Audit\Audit;
 use App\Domain\Invoices\Exceptions\InvoiceRuleViolation;
 use App\Domain\Invoices\InvoiceStatus;
 use App\Domain\Invoices\OrderLinking;
+use App\Domain\Inventory\StockCommitments;
+use App\Domain\Purchasing\OrderLines;
 use App\Domain\Purchasing\OrderPlanSync;
 use App\Domain\Purchasing\ProformaInput;
 use App\Domain\Purchasing\ProformaSimulator;
 use App\Models\BankAccount;
 use App\Models\Invoice;
+use App\Models\Item;
 use App\Models\Partner;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderLine;
 use App\Models\PurchaseSimulation;
 use App\Models\Scenario;
 use Illuminate\Http\RedirectResponse;
@@ -25,7 +29,9 @@ use Illuminate\View\View;
 /** Nabavka: simulator proforme, narudžbe, vezivanje faktura i prijema. Narudžba ulazi u plan dok nije fakturisana. */
 class PurchasingController extends Controller
 {
-    public function index(Request $request, ProformaSimulator $simulator, OrderPlanSync $orderSync): View
+    private const QUANTITY = 'regex:/^\d{1,9}([.,]\d{1,3})?$/';
+
+    public function index(Request $request, ProformaSimulator $simulator, OrderPlanSync $orderSync, StockCommitments $commitments): View
     {
         $user = $request->user();
         abort_unless($user->can(Permissions::PURCHASING_VIEW), 403);
@@ -40,9 +46,13 @@ class PurchasingController extends Controller
             $simulation = $simulator->simulate($org, $scenario, $input, $today);
         }
 
-        $orders = PurchaseOrder::with(['partner', 'receipts', 'invoiceLinks.invoice'])->where('organization_id', $org->id)
+        $orders = PurchaseOrder::with(['partner', 'receipts.lines', 'invoiceLinks.invoice', 'lines.item', 'lines.alias.item', 'lines.receiptLines'])->where('organization_id', $org->id)
             ->orderByRaw("case status when 'open' then 0 when 'partially_received' then 1 when 'received' then 2 else 3 end")->orderByDesc('expected_on')->get()
-            ->each(fn ($o) => $o->uninvoiced = $orderSync->uninvoiced($o));
+            ->each(function ($o) use ($orderSync, $commitments) {
+                $o->uninvoiced = $orderSync->uninvoiced($o);
+                $o->prepaid = $commitments->prepaid($o);
+            });
+        $canEdit = $user->can(Permissions::PURCHASING_EDIT) || $user->can(Permissions::INVOICES_APPROVE);
 
         return view('purchasing.index', [
             'today' => $today,
@@ -55,7 +65,8 @@ class PurchasingController extends Controller
             'accounts' => BankAccount::where('organization_id', $org->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'currency']),
             'saved' => PurchaseSimulation::with(['partner', 'order'])->where('organization_id', $org->id)->orderByDesc('id')->limit(20)->get(),
             'openInvoices' => Invoice::where('organization_id', $org->id)->where('direction', 'payable')->whereNotIn('status', InvoiceStatus::CLOSED)->orderByDesc('issue_date')->get(['id', 'number', 'partner_id', 'gross_amount', 'currency']),
-            'canEdit' => $user->can(Permissions::PURCHASING_EDIT) || $user->can(Permissions::INVOICES_APPROVE),
+            'canEdit' => $canEdit,
+            'catalog' => $canEdit ? Item::where('organization_id', $org->id)->where('is_active', true)->orderBy('sku')->get(['sku', 'name']) : collect(),
             'scenario' => $scenario,
         ]);
     }
@@ -118,11 +129,88 @@ class PurchasingController extends Controller
     public function receipt(Request $request, PurchaseOrder $order, OrderLinking $linking, OrderPlanSync $orderSync): RedirectResponse
     {
         $this->authorizeOrder($request, $order);
-        $data = $request->validate(['number' => 'required|string|max:80', 'received_on' => 'required|date', 'total_amount' => 'required|regex:/^\d{1,13}([.,]\d{1,2})?$/']);
-        $linking->recordReceipt($order, ['number' => $data['number'], 'received_on' => $data['received_on'], 'total_amount' => str_replace(',', '.', $data['total_amount'])]);
+        $hasLines = $order->lines()->exists();
+        $data = $request->validate([
+            'number' => 'required|string|max:80', 'received_on' => 'required|date',
+            'total_amount' => [$hasLines ? 'nullable' : 'required', 'regex:/^\d{1,13}([.,]\d{1,2})?$/'],
+            'quantities' => [$hasLines ? 'required' : 'prohibited', 'array'], 'quantities.*' => ['nullable', self::QUANTITY],
+        ]);
+        $receipt = ['number' => $data['number'], 'received_on' => $data['received_on'], 'total_amount' => isset($data['total_amount']) ? str_replace(',', '.', $data['total_amount']) : null];
+        try {
+            $hasLines
+                ? $linking->recordLineReceipt($order, $receipt, array_map(fn ($q) => $this->decimal($q ?? '0'), $data['quantities']))
+                : $linking->recordReceipt($order, $receipt);
+        } catch (InvoiceRuleViolation $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
         $orderSync->sync($request->user()->organization, Carbon::today('Europe/Sarajevo'));
 
         return back()->with('status', 'Prijem evidentiran; status narudžbe osvježen.');
+    }
+
+    /** Stavka narudžbe: artikal iz šifarnika ili šifra dobavljača, koja čeka potvrdu mapiranja na ekranu Zalihe. */
+    public function addLine(Request $request, PurchaseOrder $order, OrderLines $lines): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        $data = $request->validate([
+            'item_sku' => 'nullable|string|max:80', 'code' => 'nullable|string|max:120', 'name' => 'nullable|string|max:255',
+            'quantity' => ['required', self::QUANTITY], 'unit_price' => ['nullable', 'regex:/^\d{1,9}([.,]\d{1,4})?$/'],
+        ]);
+        $quantity = $this->decimal($data['quantity']);
+        if (bccomp($quantity, '0', 3) <= 0) {
+            return back()->withInput()->with('error', 'Količina mora biti veća od nule.');
+        }
+        $item = null;
+        if (! empty($data['item_sku'])) {
+            $item = Item::where('organization_id', $order->organization_id)->where('sku', $data['item_sku'])->first();
+            if ($item === null) {
+                return back()->withInput()->with('error', 'Artikal '.$data['item_sku'].' ne postoji. Upiši ga kao šifru dobavljača, pa ga mapiraj.');
+            }
+        }
+        try {
+            $line = $lines->add($order, $item, $data['code'] ?? '', $data['name'] ?? '', $quantity, isset($data['unit_price']) ? $this->decimal($data['unit_price']) : null, $request->user());
+        } catch (InvoiceRuleViolation $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', 'Stavka '.$line->code.' dodata na '.$order->number.($line->resolvedItemId() ? '.' : '; šifra čeka mapiranje na ekranu Zalihe.'));
+    }
+
+    public function importLines(Request $request, PurchaseOrder $order, OrderLines $lines): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        $data = $request->validate(['file' => 'required|file|max:20480|mimes:csv,txt,xlsx']);
+        try {
+            $stats = $lines->import($order, $data['file']->getRealPath(), $request->user());
+        } catch (InvoiceRuleViolation $e) {
+            return back()->with('error', 'Stavke nisu uvezene: '.$e->getMessage());
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Stavke nisu uvezene: fajl nije moguće obraditi.');
+        }
+
+        return back()->with('status', sprintf('Narudžba %s: dodato %d stavki, preskočeno %d (bez šifre ili količine, ili su već na narudžbi).', $order->number, $stats['imported'], $stats['skipped']));
+    }
+
+    public function lineQuantity(Request $request, PurchaseOrderLine $line, OrderLines $lines, OrderPlanSync $orderSync): RedirectResponse
+    {
+        $this->authorizeOrder($request, $line->order);
+        $data = $request->validate(['quantity' => ['required', self::QUANTITY], 'reason' => 'required|string|max:255']);
+        try {
+            $lines->changeQuantity($line, $this->decimal($data['quantity']), $data['reason'], $request->user());
+        } catch (InvoiceRuleViolation $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        $orderSync->sync($request->user()->organization, Carbon::today('Europe/Sarajevo'));
+
+        return back()->with('status', 'Količina stavke '.$line->code.' ispravljena.');
+    }
+
+    /** Validirani unos s najviše jednim separatorom: „30.000“ je ovdje 30, ne trideset hiljada. */
+    private function decimal(string $value): string
+    {
+        return str_replace(',', '.', $value);
     }
 
     private function authorizeOrder(Request $request, PurchaseOrder $order): void

@@ -79,9 +79,10 @@
     @endif
 
     <section class="card">
-        <div class="card-title"><h2>Narudžbe</h2><span class="meta">{{ $orders->count() }}; nefakturisani dio je u planu kao vjerovatan odliv</span></div>
+        <div class="card-title"><h2>Narudžbe</h2><span class="meta">{{ $orders->count() }}; nefakturisani dio je u planu kao vjerovatan odliv; stavke daju robu u dolasku na ekranu Zalihe</span></div>
+        @if ($canEdit)<datalist id="catalog">@foreach ($catalog as $it)<option value="{{ $it->sku }}">{{ $it->name }}</option>@endforeach</datalist>@endif
         <div class="table-wrap"><table>
-            <thead><tr><th>Narudžba</th><th>Dobavljač</th><th>Očekivani prijem</th><th class="num">Ukupno</th><th class="num">Fakturisano po brendu</th><th class="num">Nefakturisano</th><th>Prijemi</th><th>Status</th>@if ($canEdit)<th>Veži / prijem</th>@endif</tr></thead>
+            <thead><tr><th>Narudžba</th><th>Dobavljač</th><th>Očekivani prijem</th><th class="num">Ukupno</th><th class="num">Fakturisano po brendu</th><th class="num">Nefakturisano</th><th class="num">Avansirano</th><th>Prijemi</th><th>Status</th>@if ($canEdit)<th>Veži / prijem</th>@endif</tr></thead>
             <tbody>
             @forelse ($orders as $o)
                 <tr>
@@ -91,6 +92,7 @@
                     <td class="num">{{ $f($o->total_amount, $o->currency) }}</td>
                     <td class="num small">@forelse ($invoicedByBrand[$o->id] as $brand => $amt)<div>{{ $brand }}: {{ Money::format($amt, $o->currency) }}</div>@empty —@endforelse</td>
                     <td class="num">{{ $f($o->uninvoiced, $o->currency) }}</td>
+                    <td class="num" title="plaćeno na vezane fakture, a roba nije primljena">{{ in_array($o->status, ['received', 'cancelled'], true) && $o->prepaid !== null && Money::isZero($o->prepaid) ? '—' : $f($o->prepaid, $o->currency) }}</td>
                     <td class="small">@forelse ($o->receipts as $r)<div>{{ $r->number }} · {{ $r->received_on?->format('d.m.Y') }} · {{ Money::format($r->total_amount, $o->currency) }}</div>@empty —@endforelse</td>
                     <td><span class="badge">{{ ['open' => 'otvorena', 'partially_received' => 'djelimično primljeno', 'received' => 'primljeno', 'cancelled' => 'otkazana'][$o->status] ?? $o->status }}</span></td>
                     @if ($canEdit)
@@ -99,14 +101,17 @@
                             <select name="invoice_id" required><option value="">faktura istog partnera</option>@foreach ($openInvoices->where('partner_id', $o->partner_id) as $inv)<option value="{{ $inv->id }}">{{ $inv->number }} · {{ Money::format($inv->gross_amount, $inv->currency) }}</option>@endforeach</select>
                             <input type="text" name="amount" placeholder="iznos (prazno = cijela)"><button class="btn small">Veži</button>
                         </form>
+                        @if ($o->lines->isEmpty())
                         <form method="POST" action="{{ route('purchasing.receipt', $o) }}" class="decision-form">@csrf
                             <input type="text" name="number" placeholder="broj prijema" required><input type="date" name="received_on" value="{{ $today->toDateString() }}" required><input type="text" name="total_amount" placeholder="iznos" required><button class="btn small">Prijem</button>
                         </form>
+                        @else<div class="small muted">prijem se unosi po stavkama ispod</div>@endif
                     </td>
                     @endif
                 </tr>
+                @include('purchasing._lines')
             @empty
-                <tr><td colspan="9" class="muted">Nema narudžbi.</td></tr>
+                <tr><td colspan="10" class="muted">Nema narudžbi.</td></tr>
             @endforelse
             </tbody>
         </table></div>

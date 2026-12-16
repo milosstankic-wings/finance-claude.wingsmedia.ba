@@ -7,12 +7,15 @@ use App\Domain\Money\Money;
 use App\Models\Item;
 use App\Models\ItemAlias;
 use App\Models\Organization;
+use App\Models\SalesOrder;
+use App\Models\SalesOrderLine;
 use App\Models\StockImport;
 use App\Models\StockLocation;
 use App\Models\StockMovement;
 use App\Models\StoredFile;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -20,6 +23,7 @@ use RuntimeException;
 /**
  * Uvoz zaliha iz fajla (Komoran, Sync, webshop). Idempotentno: isti fajl (hash) se ne uvozi dvaput, isti red (hash) ne pravi
  * drugo kretanje. Spoljna šifra se mapira na artikal uz potvrdu: tačno poklapanje SKU/EAN daje prijedlog, ne tiho mapiranje.
+ * Profil „orders“: narudžbe kupaca kao rezervacije, bez uticaja na fizičko stanje.
  * Profil „movements“: svaki red je kretanje. Profil „snapshot“: red je stanje na dan, razlika prema izračunatom stanju ulazi kao usklađenje.
  */
 class InventoryImport
@@ -31,7 +35,11 @@ class InventoryImport
         $source = Str::of($source)->lower()->replaceMatches('/[^a-z0-9:_-]+/', '-')->trim('-')->toString() ?: 'file';
         $sha = hash_file('sha256', $path);
         $file = StoredFile::where('organization_id', $organization->id)->where('sha256', $sha)->first();
-        if ($file && StockImport::where('file_id', $file->id)->where('status', 'done')->exists()) {
+        // Narudžbe su stanje, ne događaji: ako je u međuvremenu uvezen drugi fajl, povratak na stari sadržaj je stvarna promjena.
+        $duplicate = $file && ($profile === 'orders'
+            ? StockImport::where('organization_id', $organization->id)->where('source', $source)->where('profile', 'orders')->where('status', 'done')->latest('id')->value('file_id') === $file->id
+            : StockImport::where('file_id', $file->id)->where('status', 'done')->exists());
+        if ($duplicate) {
             return StockImport::create(['organization_id' => $organization->id, 'file_id' => $file->id, 'source' => $source, 'profile' => $profile, 'status' => 'duplicate', 'created_by' => $user?->id]);
         }
         $file ??= $this->store($path, $organization, $user, $sha, $originalName);
@@ -43,6 +51,13 @@ class InventoryImport
             if (! isset($map['sku']) || ! isset($map['quantity'])) {
                 throw new RuntimeException('Fajl mora imati kolonu šifre (SKU) i količine. Prepoznate kolone: '.implode(', ', array_keys($map)));
             }
+            if ($profile === 'orders') {
+                $stats = $this->importOrders($data['rows'], $map, $organization, $source, $import);
+                $import->forceFill($stats + ['row_count' => count($data['rows'])])->save();
+                $this->audit->record('inventory.import', $import, null, $stats + ['source' => $source, 'profile' => $profile], null, $user?->id);
+
+                return $import;
+            }
             $stats = ['imported' => 0, 'skipped' => 0, 'unmapped' => 0];
             $touched = [];
             foreach ($data['rows'] as $i => $row) {
@@ -52,7 +67,7 @@ class InventoryImport
 
                     continue;
                 }
-                $alias = $this->alias($organization, $source, $r);
+                $alias = $this->resolveAlias($organization, $source, $r);
                 $location = $this->location($organization, $r['location'] ?: 'glavni');
                 $rows = $profile === 'snapshot' ? $this->snapshotRows($organization, $alias, $location, $r) : $this->movementRows($r, $location, $organization);
                 foreach ($rows as $k => $mv) {
@@ -114,7 +129,76 @@ class InventoryImport
         $this->audit->record('inventory.alias.ignored', $alias, null, ['source' => $alias->source, 'external_code' => $alias->external_code], $reason, $by->id);
     }
 
-    private function alias(Organization $organization, string $source, array $r): ItemAlias
+    /**
+     * Narudžbe kupaca: broj + šifra je jedna stavka (više redova se sabira). Noviji fajl zamjenjuje količine i status iste narudžbe;
+     * stavka koje više nema u narudžbi ide na nulu, ne briše se.
+     */
+    private function importOrders(array $rows, array $map, Organization $organization, string $source, StockImport $import): array
+    {
+        if (! isset($map['reference'])) {
+            throw new RuntimeException('Fajl s narudžbama kupaca mora imati kolonu s brojem narudžbe.');
+        }
+        $stats = ['imported' => 0, 'skipped' => 0, 'unmapped' => 0];
+        $orders = [];
+        foreach ($rows as $row) {
+            $r = $this->normalizeRow($row, $map);
+            if ($r['reference'] === '' || $r['sku'] === '' || $r['quantity'] === null || Money::cmp($r['quantity'], '0') < 0) {
+                $stats['skipped']++;
+
+                continue;
+            }
+            $orders[$r['reference']][] = $r;
+        }
+        DB::transaction(function () use ($orders, $organization, $source, $import, &$stats) {
+            foreach ($orders as $number => $lines) {
+                $first = $lines[0];
+                $order = SalesOrder::updateOrCreate(
+                    ['organization_id' => $organization->id, 'source' => $source, 'number' => (string) $number],
+                    ['ordered_on' => $first['date'], 'channel' => $first['channel'] ?: null, 'status' => $this->orderStatus($first['status']), 'source_status' => Str::limit($first['status'], 75) ?: null, 'stock_import_id' => $import->id],
+                );
+                $byAlias = [];
+                foreach ($lines as $r) {
+                    $alias = $this->resolveAlias($organization, $source, $r);
+                    $byAlias[$alias->id] ??= ['mapped' => $alias->item_id !== null, 'quantity' => '0', 'shipped' => '0'];
+                    $byAlias[$alias->id]['quantity'] = bcadd($byAlias[$alias->id]['quantity'], $r['quantity'], 3);
+                    $byAlias[$alias->id]['shipped'] = bcadd($byAlias[$alias->id]['shipped'], $r['shipped'] ?? '0', 3);
+                }
+                foreach ($byAlias as $aliasId => $l) {
+                    SalesOrderLine::updateOrCreate(['sales_order_id' => $order->id, 'item_alias_id' => $aliasId], ['quantity' => $l['quantity'], 'shipped_quantity' => $l['shipped']]);
+                    $stats['imported']++;
+                    $stats['unmapped'] += $l['mapped'] ? 0 : 1;
+                }
+                SalesOrderLine::where('sales_order_id', $order->id)->whereNotIn('item_alias_id', array_keys($byAlias))->update(['quantity' => 0]);
+            }
+        });
+
+        return $stats;
+    }
+
+    /** Prazan status = otvorena; neprepoznat ostaje „unknown“ i prijavljuje se, ne pretpostavlja se da je otpremljeno. */
+    private function orderStatus(string $value): string
+    {
+        $v = SpreadsheetReader::normalize($value);
+        if ($v === '') {
+            return SalesOrder::STATUS_OPEN;
+        }
+        foreach (config('inventory.order_statuses', []) as $status => $words) {
+            if (in_array($v, array_map([SpreadsheetReader::class, 'normalize'], $words), true)) {
+                return $status;
+            }
+        }
+
+        return SalesOrder::STATUS_UNKNOWN;
+    }
+
+    /** Red za ručni unos, istog oblika kao normalizeRow. */
+    public function blankRow(array $values): array
+    {
+        return $values + $this->normalizeRow([], []);
+    }
+
+    /** Spoljna šifra u izvoru; nova čeka potvrdu, tačno poklapanje SKU/EAN je samo prijedlog. */
+    public function resolveAlias(Organization $organization, string $source, array $r): ItemAlias
     {
         $alias = ItemAlias::where('organization_id', $organization->id)->where('source', $source)->where('external_code', $r['sku'])->first();
         if ($alias) {
@@ -212,18 +296,21 @@ class InventoryImport
         return $map;
     }
 
-    private function normalizeRow(array $row, array $map): array
+    public function normalizeRow(array $row, array $map): array
     {
         $get = fn ($k) => isset($map[$k]) ? trim((string) ($row[$map[$k]] ?? '')) : '';
         $qty = $get('quantity');
         $cost = $get('unit_cost');
         $date = $get('date');
+        $price = $get('unit_price');
+        $shipped = $get('shipped');
 
         return [
             'sku' => $get('sku'), 'ean' => $get('ean'), 'name' => $get('name'), 'brand' => $get('brand'), 'variant' => $get('variant'), 'color' => $get('color'), 'size' => $get('size'),
             'collection' => $get('collection'), 'season' => $get('season'), 'category' => $get('category'), 'location' => $get('location'), 'to_location' => $get('to_location'),
             'quantity' => $qty === '' ? null : Money::parse($qty), 'unit_cost' => $cost === '' ? null : Money::parse($cost), 'currency' => strtoupper($get('currency')),
             'date' => $date === '' ? null : $this->date($date), 'kind' => $get('kind'), 'reference' => $get('reference'), 'channel' => $get('channel'),
+            'status' => $get('status'), 'shipped' => $shipped === '' ? null : Money::parse($shipped), 'unit_price' => $price === '' ? null : Money::parse($price),
         ];
     }
 

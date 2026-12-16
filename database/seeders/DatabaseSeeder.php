@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             InvoicesDemoSeeder::class,
             TreasuryDemoSeeder::class,
             OperationsDemoSeeder::class,
+            OrdersDemoSeeder::class,
         ]);
     }
 }

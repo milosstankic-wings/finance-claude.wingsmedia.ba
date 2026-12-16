@@ -1,0 +1,10 @@
+Broj narudžbe;Datum;Šifra;Naziv;Količina;Otpremljeno;Status
+WEB-1;14.12.2026;BTS-001;Papuče BTS Comfort;5;;u obradi
+WEB-1;14.12.2026;BTS-001;Papuče BTS Comfort;2;;u obradi
+WEB-2;14.12.2026;BTS-001;Papuče BTS Comfort;4;1;Otvorena
+WEB-3;10.12.2026;BTS-001;Papuče BTS Comfort;9;9;isporučeno
+WEB-4;11.12.2026;BTS-001;Papuče BTS Comfort;8;;otkazano
+WEB-5;15.12.2026;BTS-001;Papuče BTS Comfort;1;;čeka vagu
+WEB-6;15.12.2026;NOVO-9;Nepoznat artikal;3;;nova
+R-200;10.10.2026;BTS-001;Papuče BTS Comfort;85;;u obradi
+;15.12.2026;BTS-001;Red bez broja;1;;nova

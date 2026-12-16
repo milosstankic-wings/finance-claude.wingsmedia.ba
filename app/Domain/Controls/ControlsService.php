@@ -149,6 +149,26 @@ class ControlsService
             if ($stock['totals']['negative_items'] > 0) {
                 $items[] = new ControlItem('inventory_negative', 'bad', 'Zaliha u minusu', sprintf('%d artikala ima negativno stanje: nepotpuni brojevi u izvoru ili prodaja bez prijema.', $stock['totals']['negative_items']), route('inventory.index'), 'Provjeri izvor i uvezi stanje na dan');
             }
+            if ($stock['totals']['oversold_items'] > 0) {
+                $items[] = new ControlItem('inventory_oversold', 'bad', 'Rezervisano više od stanja', sprintf('%d artikala ima više rezervisane robe nego što je fizički na stanju.', $stock['totals']['oversold_items']), route('inventory.index'), 'Naruči, prebaci ili javi kupcu rok');
+            }
+            $reservations = $stock['commitments']['reserved_info'];
+            if ($reservations['unknown_status'] > 0) {
+                $items[] = new ControlItem('reservation_unknown_status', 'warn', 'Narudžbe kupaca s nepoznatim statusom', sprintf('%d narudžbi: roba se vodi kao rezervisana dok se status ne razjasni.', $reservations['unknown_status']), route('inventory.index'), 'Ispravi status u izvoru i uvezi ponovo');
+            }
+            foreach ($reservations['sources'] as $source => $at) {
+                if ($reservations['open_orders'] > 0 && $at->lt($today->copy()->subDays((int) config('inventory.reservations_max_age_days', 3)))) {
+                    $items[] = new ControlItem('reservation_stale', 'warn', 'Rezervacije zastarjele', sprintf('Narudžbe kupaca iz izvora %s posljednji put uvezene %s; raspoloživo stanje možda nije tačno.', $source, $at->format('d.m.Y')), route('inventory.index'), 'Uvezi nove narudžbe');
+                }
+            }
+        }
+        $openOrders = \App\Models\PurchaseOrder::withCount('lines')->where('organization_id', $orgId)->whereIn('status', ['open', 'partially_received'])->orderBy('expected_on')->get();
+        foreach ($openOrders->filter(fn ($o) => $o->expected_on !== null && $o->expected_on->toDateString() < $today->toDateString()) as $o) {
+            $items[] = new ControlItem('purchase_order_overdue', 'warn', 'Roba kasni', sprintf('Narudžba %s očekivana %s, a prijem nije potpun.', $o->number, $o->expected_on->format('d.m.Y')), route('purchasing.index'), 'Evidentiraj prijem ili traži novi rok');
+        }
+        $withoutLines = $openOrders->where('lines_count', 0);
+        if ($withoutLines->isNotEmpty()) {
+            $items[] = new ControlItem('purchase_order_without_lines', 'warn', 'Narudžbe bez stavki', sprintf('%d otvorenih narudžbi (%s): roba u dolasku po artiklu nije poznata.', $withoutLines->count(), \Illuminate\Support\Str::limit($withoutLines->pluck('number')->implode(', '), 120)), route('purchasing.index'), 'Unesi ili uvezi stavke');
         }
 
         // 11. Kuriri: isporučeno a bez obračuna predugo, obračun bez uplate, neslaganja, pošiljke bez fakture

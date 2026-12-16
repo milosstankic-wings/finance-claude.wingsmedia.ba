@@ -68,3 +68,14 @@
 - Kontrole za codex test 9: `erp_missing` / `erp_stale` (posljednji paket stariji od `treasury.erp_max_lag_days`, prikazuje datum zadnjeg pouzdanog presjeka) i `locked_period_change` (fakture, izvodi i raspodjele unesene poslije zaključavanja s datumom u zaključanom periodu: crveno, ne tiho). Imenovani test `test_codex_9_…`; testovi 3, 4 i 7 dobili oznake u postojećim testovima.
 - Testovi: 189 (188 prolazi, 1 preskočen) na SQLite i MySQL 8.
 - Čeka Miloša: cPanel (PHP, poddomen, MySQL, način prenosa), PANTHEON upiti, Entra registracija, stvarni primjeri u `samples/private/`, odobrenje za font.
+
+## 16.12.2026 – ciklus 10
+- Rezervisano, raspoloživo, u dolasku i avansirano (codex 5), `StockCommitments`. Raspoloživo = fizičko − rezervisano; dolazak i avans se nikad ne dodaju na fizičko stanje. Nove tabele: `purchase_order_lines`, `goods_receipt_lines`, `sales_orders`, `sales_order_lines`.
+- Narudžbe kupaca: profil uvoza „orders“ na ekranu Zalihe (obavezni broj narudžbe, šifra, količina; status i otpremljeno po mogućnosti). Noviji fajl zamjenjuje stanje iste narudžbe. Prodaja iz kretanja s istim brojem narudžbe umanjuje rezervaciju, pa se ista roba ne oduzima dvaput. Neprepoznat status ostaje rezervisan i prijavljen. Podaci o kupcu se ne čuvaju. Bez ijednog uvoza rezervisano i raspoloživo su „nepoznato“.
+- Nabavka: stavke narudžbe (artikal iz šifarnika, šifra dobavljača ili CSV/XLSX), prijem po stavkama, ispravka količine uz razlog. Status narudžbe sa stavkama prati količine. Narudžba bez stavki radi kao ranije po iznosu, a dolazak za njen brend je „nepoznato“.
+- Avansirano = plaćeno na vezane fakture (avans primijenjen na konačnu broji se jednom) − vrijednost prijema, raspoređeno po vrijednosti stavki koje nisu stigle. Bez preračuna valuta. Vidi ga samo ko ima `purchasing.view`, i u izvozu.
+- Prijem na ekranu Nabavka umanjuje dolazak; fizičko stanje raste tek uvozom prijema iz Komorana.
+- Ispravka: uvoz CSV/XLSX kroz pregledač (Zalihe, Kuriri) nije radio jer privremeni fajl nema ekstenziju; format se sada prepoznaje po sadržaju.
+- Kontrole: `inventory_oversold`, `reservation_unknown_status`, `reservation_stale`, `purchase_order_overdue`, `purchase_order_without_lines`.
+- `OrdersDemoSeeder` (idempotentan, može sam na postojećem demou). `public/.htaccess` je sada u repozitoriju.
+- Testovi: 204 (203 prolazi, 1 preskočen).
