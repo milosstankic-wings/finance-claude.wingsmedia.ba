@@ -104,8 +104,8 @@ class AllocationService
         ]);
     }
 
-    /** Knjižno odobrenje umanjuje obavezu, bez bankovnog toka. */
-    public function creditNote(Invoice $invoice, Invoice $creditNote, string $amount, User $by): Allocation
+    /** Knjižno odobrenje umanjuje obavezu, bez bankovnog toka. Bez korisnika kad veza povrata i fakture dolazi iz ERP-a. */
+    public function creditNote(Invoice $invoice, Invoice $creditNote, string $amount, ?User $by): Allocation
     {
         $amount = $this->positive($amount);
         if ($creditNote->type !== InvoiceType::CREDIT_NOTE) {
@@ -115,9 +115,7 @@ class AllocationService
             throw new InvoiceRuleViolation('Knjižno odobrenje mora biti od istog partnera i u istoj valuti.');
         }
         $this->assertNotClosed($invoice);
-        $alreadyUsed = Allocation::query()->where('counter_invoice_id', $creditNote->id)->where('type', Allocation::TYPE_CREDIT_NOTE)->get()
-            ->reduce(fn ($c, Allocation $a) => Money::add($c, $a->amount), '0');
-        $available = Money::sub($creditNote->gross_amount, $alreadyUsed);
+        $available = OpenAmount::unusedCredit($creditNote);
         if (Money::cmp($amount, $available) > 0) {
             throw new InvoiceRuleViolation(sprintf('Raspoloživo iz knjižnog odobrenja je %s.', Money::format($available, $invoice->currency)));
         }
@@ -194,13 +192,13 @@ class AllocationService
     }
 
     /** @param array<string, mixed> $extra */
-    private function store(Invoice $invoice, string $type, string $amount, User $by, array $extra = []): Allocation
+    private function store(Invoice $invoice, string $type, string $amount, ?User $by, array $extra = []): Allocation
     {
         return DB::transaction(function () use ($invoice, $type, $amount, $by, $extra) {
             $allocation = Allocation::create(array_merge([
-                'invoice_id' => $invoice->id, 'type' => $type, 'amount' => $amount, 'currency' => $invoice->currency, 'created_by' => $by->id,
+                'invoice_id' => $invoice->id, 'type' => $type, 'amount' => $amount, 'currency' => $invoice->currency, 'created_by' => $by?->id,
             ], $extra));
-            $this->audit->record('allocation.created', $allocation, null, $allocation->only(['invoice_id', 'type', 'amount', 'currency', 'transaction_id', 'counter_invoice_id']), null, $by->id);
+            $this->audit->record('allocation.created', $allocation, null, $allocation->only(['invoice_id', 'type', 'amount', 'currency', 'transaction_id', 'counter_invoice_id']), null, $by?->id);
             $this->invoices->refreshPaymentStatus($invoice, $by);
             if (! empty($extra['counter_invoice_id']) && $type === Allocation::TYPE_ADVANCE_APPLIED) {
                 $this->invoices->refreshPaymentStatus(Invoice::find($extra['counter_invoice_id']), $by);

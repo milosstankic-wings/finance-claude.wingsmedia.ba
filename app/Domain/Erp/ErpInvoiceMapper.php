@@ -3,10 +3,13 @@
 namespace App\Domain\Erp;
 
 use App\Domain\Audit\Audit;
+use App\Domain\Invoices\AllocationService;
 use App\Domain\Invoices\InvoiceNumber;
 use App\Domain\Invoices\InvoiceStatus;
+use App\Domain\Invoices\InvoiceType;
 use App\Domain\Invoices\OpenAmount;
 use App\Domain\Money\Money;
+use App\Models\Allocation;
 use App\Models\ErpDiscrepancy;
 use App\Models\ErpRecord;
 use App\Models\ErpSource;
@@ -21,7 +24,7 @@ use Illuminate\Support\Carbon;
  */
 class ErpInvoiceMapper
 {
-    public function __construct(private readonly Audit $audit) {}
+    public function __construct(private readonly Audit $audit, private readonly AllocationService $allocations) {}
 
     public function mapInvoice(ErpSource $source, ErpRecord $record, string $direction): array
     {
@@ -29,13 +32,17 @@ class ErpInvoiceMapper
         if (empty($p['number']) || ! isset($p['gross_amount']) || empty($p['partner_source_id'])) {
             return ['status' => 'pending']; // nepotpun zapis čeka ispravan pogled, ne izmišlja se
         }
-        $partner = Partner::where('organization_id', $source->organization_id)->where('erp_source_id', (string) $p['partner_source_id'])->first();
+        $partner = $this->partner($source, (string) $p['partner_source_id']);
         if (! $partner) {
             return ['status' => 'pending']; // partner još nije stigao
         }
         $gross = Money::parse((string) $p['gross_amount']);
         if ($gross === null) {
             return ['status' => 'pending'];
+        }
+        $isCredit = ($p['type'] ?? null) === InvoiceType::CREDIT_NOTE;
+        if ($isCredit) {
+            $gross = Money::abs($gross); // ERP vodi povrat kao negativan iznos, aplikacija kao pozitivno odobrenje koje umanjuje fakturu
         }
         $issue = ! empty($p['issue_date']) ? Carbon::parse($p['issue_date']) : null;
         $invoice = Invoice::where('organization_id', $source->organization_id)->where('erp_source_id', $record->source_id)->where('direction', $direction)->first()
@@ -51,12 +58,13 @@ class ErpInvoiceMapper
                 'number' => (string) $p['number'], 'normalized_number' => InvoiceNumber::normalize($p['number']), 'fiscal_year' => InvoiceNumber::fiscalYear($issue),
                 'issue_date' => $issue?->toDateString(), 'due_date' => ! empty($p['due_date']) ? Carbon::parse($p['due_date'])->toDateString() : null,
                 'currency' => strtoupper($p['currency'] ?? 'BAM'), 'fx_rate' => isset($p['fx_rate']) ? (string) $p['fx_rate'] : null,
-                'net_amount' => isset($p['net_amount']) ? Money::parse((string) $p['net_amount']) : null, 'tax_amount' => isset($p['tax_amount']) ? Money::parse((string) $p['tax_amount']) : null,
+                'net_amount' => $this->part($p['net_amount'] ?? null, $isCredit), 'tax_amount' => $this->part($p['tax_amount'] ?? null, $isCredit),
                 'gross_amount' => $gross, 'status' => $direction === 'receivable' ? InvoiceStatus::APPROVED : InvoiceStatus::RECEIVED,
                 'is_probable' => false, 'version' => 1, 'lock_version' => 1, 'erp_source_id' => $record->source_id, 'erp_reconciled_at' => now(),
                 'order_reference' => $p['order_reference'] ?? null, 'project' => $p['project'] ?? null, 'brand' => $p['brand'] ?? null,
             ]);
             $this->audit->record('invoice.created_from_erp', $invoice, null, $invoice->only(['number', 'partner_id', 'gross_amount', 'currency', 'direction']), 'PANTHEON '.$record->source_id);
+            $this->linkReturns($source, $record, $invoice, $direction);
 
             return ['status' => 'mapped', 'type' => Invoice::class, 'id' => $invoice->id];
         }
@@ -109,6 +117,71 @@ class ErpInvoiceMapper
         $invoice->forceFill(['erp_reconciled_at' => ! empty($p['as_of']) ? Carbon::parse($p['as_of']) : now()])->save();
 
         return ['status' => 'mapped', 'type' => Invoice::class, 'id' => $invoice->id];
+    }
+
+    /** Dva PANTHEON partnera mogu biti ista firma (isti JIB); drugi se prepoznaje po zapisu koji je već mapiran na nju. */
+    private function partner(ErpSource $source, string $sourceId): ?Partner
+    {
+        $partner = Partner::where('organization_id', $source->organization_id)->where('erp_source_id', $sourceId)->first();
+        if ($partner) {
+            return $partner;
+        }
+        $mappedId = ErpRecord::where('erp_source_id', $source->id)->where('entity', 'partner')->where('source_id', $sourceId)
+            ->where('map_status', 'mapped')->whereNotNull('mapped_id')->latest('id')->value('mapped_id');
+
+        return $mappedId ? Partner::where('organization_id', $source->organization_id)->find($mappedId) : null;
+    }
+
+    private function part(mixed $value, bool $isCredit): ?string
+    {
+        $amount = $value === null ? null : Money::parse((string) $value);
+
+        return $amount !== null && $isCredit ? Money::abs($amount) : $amount;
+    }
+
+    /**
+     * Povrat je u ERP-u vezan na svoju fakturu, pa je umanjuje bez nagađanja. Redoslijed dolaska nije važan.
+     * Radi se jednom: ako je neko raspodjelu kasnije stornirao, ne vraća se sama.
+     */
+    private function linkReturns(ErpSource $source, ErpRecord $record, Invoice $invoice, string $direction): void
+    {
+        if ($invoice->type === InvoiceType::CREDIT_NOTE) {
+            $relatedId = $record->payload['related_source_id'] ?? null;
+            $original = $relatedId ? $this->byErpId($source, (string) $relatedId, $direction) : null;
+            if ($original) {
+                $this->applyReturn($original, $invoice);
+            }
+
+            return;
+        }
+        $waiting = ErpRecord::where('erp_source_id', $source->id)->where('entity', $record->entity)
+            ->where('payload->related_source_id', (string) $record->source_id)->distinct()->pluck('source_id');
+        foreach ($waiting as $creditId) {
+            $credit = $this->byErpId($source, (string) $creditId, $direction);
+            if ($credit && $credit->type === InvoiceType::CREDIT_NOTE) {
+                $this->applyReturn($invoice, $credit);
+            }
+        }
+    }
+
+    private function byErpId(ErpSource $source, string $sourceId, string $direction): ?Invoice
+    {
+        return Invoice::where('organization_id', $source->organization_id)->where('erp_source_id', $sourceId)->where('direction', $direction)->first();
+    }
+
+    private function applyReturn(Invoice $original, Invoice $credit): void
+    {
+        if ($original->partner_id !== $credit->partner_id || $original->currency !== $credit->currency || in_array($original->status, InvoiceStatus::CLOSED, true)) {
+            return; // ostaje neraspoređeno odobrenje, vidi se na Kontrolama
+        }
+        if (Allocation::where('counter_invoice_id', $credit->id)->where('type', Allocation::TYPE_CREDIT_NOTE)->exists()) {
+            return;
+        }
+        $credit->forceFill(['related_invoice_id' => $original->id])->save();
+        $amount = Money::min((string) $credit->gross_amount, OpenAmount::of($original));
+        if (Money::cmp($amount, '0') > 0) {
+            $this->allocations->creditNote($original, $credit, $amount, null);
+        }
     }
 
     private function discrepancy(ErpSource $source, ErpRecord $record, Invoice $invoice, string $field, ?string $app, ?string $erp): void

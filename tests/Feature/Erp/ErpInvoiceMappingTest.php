@@ -115,4 +115,57 @@ class ErpInvoiceMappingTest extends TestCase
         $this->assertSame('12.0000', Invoice::first()->gross_amount);
         $this->assertSame(0, ErpDiscrepancy::count());
     }
+
+    private function out(string $id, string $gross, array $extra = []): array
+    {
+        return ['entity' => 'invoice_out', 'source_id' => $id, 'payload' => $extra + ['number' => '26-3000-'.$id, 'partner_source_id' => '100', 'issue_date' => '2026-12-01', 'due_date' => '2026-12-31', 'currency' => 'BAM', 'gross_amount' => $gross]];
+    }
+
+    public function test_return_from_erp_reduces_its_invoice_in_either_order(): void
+    {
+        $return = ['type' => 'credit_note', 'related_source_id' => '1', 'net_amount' => '-100.00', 'tax_amount' => '-17.00'];
+        $this->ingest([$this->out('1', '1170.00')]);
+        $this->ingest([$this->out('2', '-117.00', $return)], 2);
+        $this->ingest([$this->out('2', '-117.00', $return + ['payment_method' => '2'])], 3); // nova verzija istog povrata: ne umanjuje dvaput
+
+        $invoice = Invoice::where('erp_source_id', '1')->first();
+        $credit = Invoice::where('erp_source_id', '2')->first();
+        $this->assertSame(['credit_note', '117.0000', '100.0000'], [$credit->type, $credit->gross_amount, $credit->net_amount]);
+        $this->assertSame('1053.0000', \App\Domain\Invoices\OpenAmount::of($invoice));
+        $this->assertSame('0.0000', \App\Domain\Invoices\OpenAmount::of($credit), 'odobrenje nije dug kupca');
+        $this->assertSame('0.0000', \App\Domain\Invoices\OpenAmount::unusedCredit($credit));
+        $this->assertSame(0, ErpDiscrepancy::count());
+
+        // Povrat stigao prije svoje fakture
+        $this->ingest([$this->out('4', '-50.00', ['related_source_id' => '3'] + $return)], 4);
+        $this->ingest([$this->out('3', '200.00')], 5);
+        $this->assertSame('150.0000', \App\Domain\Invoices\OpenAmount::of(Invoice::where('erp_source_id', '3')->first()));
+    }
+
+    public function test_credit_note_is_not_an_expected_inflow_or_debt(): void
+    {
+        $this->ingest([$this->out('1', '1170.00'), $this->out('9', '-300.00', ['type' => 'credit_note'])]);
+        app(\App\Domain\Treasury\PlanEventSync::class)->sync($this->org, \Illuminate\Support\Carbon::parse('2026-12-16'));
+
+        $this->assertSame(1, \App\Models\PlanEvent::count());
+        $credit = Invoice::where('erp_source_id', '9')->first();
+        $this->assertSame('300.0000', \App\Domain\Invoices\OpenAmount::unusedCredit($credit));
+        $items = collect(app(\App\Domain\Controls\ControlsService::class)->collect($this->org, \Illuminate\Support\Carbon::parse('2026-12-16'))['items']);
+        $this->assertCount(1, $items->where('code', 'credit_unused'));
+    }
+
+    public function test_two_erp_partners_with_same_tax_id_share_one_partner(): void
+    {
+        $partner = fn (string $id, string $name, ?string $jib) => ['entity' => 'partner', 'source_id' => $id, 'payload' => array_filter(['name' => $name, 'tax_id' => $jib, 'is_customer' => 1])];
+        $this->ingest([$partner('201', 'Firma A', '4602222222222'), $partner('202', 'Firma A PJ 2', '4602222222222'), $partner('203', 'Salon', '0'), $partner('204', 'Salon', '0')]);
+        $this->ingest([$partner('202', 'Firma A PJ dva', '4602222222222')], 2);
+
+        $this->assertSame(1, Partner::where('tax_id', '4602222222222')->count());
+        $this->assertSame(['Firma A', '201'], [Partner::where('tax_id', '4602222222222')->value('name'), Partner::where('tax_id', '4602222222222')->value('erp_source_id')]);
+        $this->assertSame(2, Partner::where('name', 'Salon')->whereNull('tax_id')->count(), 'isti naziv bez JIB-a se ne spaja');
+
+        $this->ingest([$this->out('1', '10.00', ['partner_source_id' => '201']), $this->out('2', '20.00', ['partner_source_id' => '202'])], 3);
+        $this->assertSame(1, Invoice::distinct()->count('partner_id'));
+        $this->assertSame(2, Invoice::count());
+    }
 }

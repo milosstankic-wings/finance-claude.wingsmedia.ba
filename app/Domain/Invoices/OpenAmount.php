@@ -8,6 +8,7 @@ use App\Models\Invoice;
 
 /**
  * Otvoreni iznos fakture iz raspodjela. Poništene raspodjele imaju negativan iznos i isti tip, pa se zbirovi sami ispravljaju.
+ * Knjižno odobrenje nije dug ni očekivani priliv (open 0): umanjuje fakturu tek kad se na nju rasporedi.
  * Predračun na koji se veže konačna faktura nije obaveza (open 0). Avans/predračun bez konačne: otvoreno = ukupno − plaćeno.
  */
 final class OpenAmount
@@ -18,7 +19,7 @@ final class OpenAmount
 
     public static function of(Invoice $invoice): string
     {
-        if (in_array($invoice->status, InvoiceStatus::CLOSED, true)) {
+        if ($invoice->type === InvoiceType::CREDIT_NOTE || in_array($invoice->status, InvoiceStatus::CLOSED, true)) {
             return '0.0000';
         }
         if (in_array($invoice->type, InvoiceType::ADVANCE_SOURCE_TYPES, true) && self::hasFinal($invoice)) {
@@ -53,6 +54,15 @@ final class OpenAmount
         $unused = Money::sub(self::paid($advance), $applied);
 
         return Money::cmp($unused, '0') < 0 ? '0.0000' : $unused;
+    }
+
+    /** Neraspoređeni dio knjižnog odobrenja. */
+    public static function unusedCredit(Invoice $creditNote): string
+    {
+        $used = Allocation::query()->where('counter_invoice_id', $creditNote->id)->where('type', Allocation::TYPE_CREDIT_NOTE)->get()
+            ->reduce(fn ($c, Allocation $a) => Money::add($c, $a->amount), '0');
+
+        return Money::sub($creditNote->gross_amount, $used);
     }
 
     public static function hasFinal(Invoice $invoice): bool

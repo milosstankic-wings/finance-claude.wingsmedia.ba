@@ -3,6 +3,9 @@
 namespace App\Domain\Controls;
 
 use App\Domain\Invoices\InvoiceStatus;
+use App\Domain\Invoices\InvoiceType;
+use App\Domain\Invoices\OpenAmount;
+use App\Domain\Money\Money;
 use App\Domain\Reconciliation\PaymentMatcher;
 use App\Domain\Settings\Settings;
 use App\Models\BankAccount;
@@ -216,6 +219,13 @@ class ControlsService
             }
         }
 
+        // 14. Odobrenje ili povrat koji nije (cijeli) umanjio nijednu fakturu: novac kupcu ili kompenzacija
+        foreach (Invoice::with('partner')->where('organization_id', $orgId)->where('type', InvoiceType::CREDIT_NOTE)->whereNotIn('status', InvoiceStatus::CLOSED)->orderBy('issue_date')->get() as $credit) {
+            $unused = OpenAmount::unusedCredit($credit);
+            if (Money::cmp($unused, '0') > 0) {
+                $items[] = new ControlItem('credit_unused', 'warn', 'Neraspoređeno odobrenje', sprintf('%s (%s): neraspoređeno %s. Faktura je već plaćena ili odobrenje nije vezano ni na jednu.', $credit->number, $credit->partner?->name, Money::format($unused, $credit->currency)), route('invoices.show', $credit), 'Provjeri šta se s kupcem ili dobavljačem dogovorilo');
+            }
+        }
         $erp = ErpDiscrepancy::where('status', 'open')->orderByDesc('created_at')->limit(50)->get();
         foreach ($erp as $e) {
             $items[] = new ControlItem('erp_discrepancy', 'warn', 'Razlika prema PANTHEON-u', sprintf('%s #%s, polje %s: u aplikaciji „%s“, u ERP-u „%s“.', class_basename($e->subject_type ?? 'zapis'), $e->subject_id, $e->field, $e->app_value, $e->erp_value), null, 'Riješi: ko je u pravu');

@@ -41,10 +41,21 @@ class ErpMapper
             return ['status' => 'discrepancy'];
         }
         $taxId = isset($p['tax_id']) ? preg_replace('/\D/', '', (string) $p['tax_id']) : null;
+        if ($taxId !== null && (strlen($taxId) < 8 || trim($taxId, '0') === '')) {
+            $taxId = null; // „0“, „-“ i slične popune nisu JIB; po njima se partneri ne smiju spajati
+        }
 
         $partner = Partner::where('organization_id', $source->organization_id)->where('erp_source_id', $record->source_id)->first()
             ?? ($taxId ? Partner::where('organization_id', $source->organization_id)->where('tax_id', $taxId)->first() : null)
-            ?? Partner::where('organization_id', $source->organization_id)->where('normalized_name', Str::of($name)->ascii()->lower()->squish())->first();
+            // Po nazivu samo partner koji još nije vezan za ERP: dvije firme istog naziva se ne spajaju.
+            ?? Partner::where('organization_id', $source->organization_id)->where('normalized_name', Str::of($name)->ascii()->lower()->squish())->whereNull('erp_source_id')->first();
+
+        if ($partner && $partner->erp_source_id !== null && $partner->erp_source_id !== $record->source_id) {
+            // Druga šifra iste firme (isti JIB): vodi na istog partnera, a naziv i šifra prve ostaju.
+            $partner->fill(['is_supplier' => $partner->is_supplier || ! empty($p['is_supplier']), 'is_customer' => $partner->is_customer || ! empty($p['is_customer'])])->save();
+
+            return ['status' => 'mapped', 'type' => Partner::class, 'id' => $partner->id];
+        }
 
         $attrs = [
             'name' => $name,

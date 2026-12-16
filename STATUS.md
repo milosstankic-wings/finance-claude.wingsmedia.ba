@@ -88,3 +88,9 @@
 - Konektor: ispravljeno pamćenje zadnje pozicije (ranije se nije snimalo u PowerShellu 5.1), čitanje do kraja u paketima, zapisi s istim vremenom se ne gube, preklapanje 10 minuta, stanje se pomjera samo uz izričitu potvrdu prijema. Provjereno s lokalnom aplikacijom i zamijenjenim SQL čitanjem; sam SQL još nije isproban na stvarnom serveru.
 - Prijem: faktura koja stigne prije partnera mapira se kad partner stigne (posljednja verzija zapisa).
 - Testovi: 206 (205 prolazi, 1 preskočen).
+
+## 16.12.2026 – ciklus 13
+- PANTHEON: pogledi isprobani na WINGSMEDIA_TEST (931 partner); probna baza nema faktura iz 2026, pa se fakture provjeravaju čitanjem prave baze (`connector/provjera-faktura.sql`).
+- Povrat i knjižno odobrenje iz ERP-a: pozitivan iznos u aplikaciji, jednom umanjuje fakturu na koju je u ERP-u vezan, bez obzira na redoslijed dolaska. Odobrenje više nije otvoreno potraživanje ni priliv u planu; neraspoređeni dio je na Kontrolama.
+- Dvije šifre iste firme (isti JIB) vode na jednog partnera; isti naziv bez JIB-a se ne spaja.
+- Testovi: 209 (208 prolazi, 1 preskočen).

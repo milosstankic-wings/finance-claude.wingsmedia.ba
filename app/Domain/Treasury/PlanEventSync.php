@@ -115,6 +115,9 @@ class PlanEventSync
      */
     public function openAmount(Invoice $invoice): string
     {
+        if ($invoice->type === 'credit_note') {
+            return '0.0000'; // odobrenje nije novčani tok
+        }
         $allocations = Allocation::query()->where('invoice_id', $invoice->id)->get();
         $reduced = '0';
         foreach ($allocations as $allocation) {
