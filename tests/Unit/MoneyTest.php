@@ -17,6 +17,11 @@ class MoneyTest extends TestCase
         $this->assertSame('-100.0000', Money::parse('(100,00)'));
         $this->assertSame('10000.0000', Money::parse('10.000'));
         $this->assertSame('2832.0000', Money::parse('2832'));
+        $this->assertSame('468.5000', Money::parse('468.5000'), 'četiri decimale iz baze nisu hiljade');
+        $this->assertSame('-0.1200', Money::parse('-0.1200'));
+        $this->assertSame('10.0000', Money::fromMachine('10.000'), 'u ERP paketu tačka je uvijek decimalna');
+        $this->assertSame('1234.5600', Money::fromMachine('1.234,56'));
+        $this->assertNull(Money::fromMachine(null));
     }
 
     public function test_necitljiv_iznos_je_null_nikad_nula(): void

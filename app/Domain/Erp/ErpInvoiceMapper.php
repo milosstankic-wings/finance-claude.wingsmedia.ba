@@ -37,7 +37,7 @@ class ErpInvoiceMapper
         if (! $partner) {
             return ['status' => 'pending']; // partner još nije stigao
         }
-        $gross = Money::parse((string) $p['gross_amount']);
+        $gross = Money::fromMachine((string) $p['gross_amount']);
         if ($gross === null) {
             return ['status' => 'pending'];
         }
@@ -124,7 +124,7 @@ class ErpInvoiceMapper
         if (! $invoice) {
             return ['status' => 'pending']; // faktura još nije mapirana
         }
-        $erpOpen = Money::parse((string) $p['remaining']);
+        $erpOpen = Money::fromMachine((string) $p['remaining']);
         if ($erpOpen === null) {
             return ['status' => 'pending'];
         }
@@ -154,7 +154,7 @@ class ErpInvoiceMapper
 
     private function part(mixed $value, bool $isCredit): ?string
     {
-        $amount = $value === null ? null : Money::parse((string) $value);
+        $amount = $value === null ? null : Money::fromMachine((string) $value);
 
         return $amount !== null && $isCredit ? Money::abs($amount) : $amount;
     }

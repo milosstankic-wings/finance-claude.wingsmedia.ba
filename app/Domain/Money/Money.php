@@ -131,12 +131,12 @@ final class Money
             // posljednji separator je decimalni
             $decimalSep = $lastComma > $lastDot ? ',' : '.';
         } elseif ($lastComma !== false) {
-            // samo zarezi: ako je tačno jedan i iza njega su 1-2 cifre, decimalni; inače hiljade
+            // jedan separator je separator hiljada samo kad su iza njega tačno tri cifre (10.000); 468.5000 je decimalni zapis
             $parts = explode(',', $t);
-            $decimalSep = (count($parts) === 2 && strlen($parts[1]) <= 2) ? ',' : null;
+            $decimalSep = (count($parts) === 2 && strlen($parts[1]) !== 3) ? ',' : null;
         } elseif ($lastDot !== false) {
             $parts = explode('.', $t);
-            $decimalSep = (count($parts) === 2 && strlen($parts[1]) <= 2) ? '.' : null;
+            $decimalSep = (count($parts) === 2 && strlen($parts[1]) !== 3) ? '.' : null;
         } else {
             $decimalSep = null;
         }
@@ -157,6 +157,14 @@ final class Money
         }
 
         return bcadd($negative ? '-'.$value : $value, '0', self::SCALE);
+    }
+
+    /** Iznos iz drugog sistema (ERP paket): tačka je uvijek decimalna, pa je 10.000 deset. Drugačiji zapis ide kroz parse(). */
+    public static function fromMachine(?string $text): ?string
+    {
+        $t = trim((string) $text);
+
+        return preg_match('/^-?\d+(\.\d+)?$/', $t) ? bcadd($t, '0', self::SCALE) : self::parse($text);
     }
 
     /** Format 1.234,56 KM (codex: dd.mm.gggg, 1.234,56 KM). */

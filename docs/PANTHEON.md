@@ -146,3 +146,7 @@ Miloš je na pravoj bazi sam pokrenuo `connector/ispravka-jedne-fakture.sql` (26
 ## 7. Dnevni pazar radnji (odluka Miloša, 17.12.2026)
 
 Obavezno: gotovina i kartice iz radnji su stvaran priliv. Gotovina se polaže jednom sedmično za prethodnu sedmicu, nekad drugačije zavisno od obaveza; iz kase se ništa ne troši. Šalju se dnevni zbirovi po radnji i načinu plaćanja, ne pojedinačni računi. Pazar je novac na putu dok se ne poveže s uplatom na izvodu i ne ulazi u stanje računa. Prvo upit `connector/istrazivanje-pazar.sql`.
+
+## 8. Prvi uvoz i ispravka iznosa (17.12.2026)
+
+Veza radi od 17.12.2026. u 00:31: 1.306 partnera, 1.708 faktura. Prvi uvoz je iznose s četiri decimale pročitao 10.000 puta veće (`468.5000` kao hiljade). Ispravljeno u `Money::parse` i `Money::fromMachine`, a uvezene fakture komandom `erp:repair-amounts --apply` (iz sačuvanog ERP zapisa, uz reviziju). Dok izvodi od početka 2026. nisu uvezeni, sve fakture izgledaju neplaćene.

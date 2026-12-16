@@ -121,6 +121,35 @@ class ErpInvoiceMappingTest extends TestCase
         return ['entity' => 'invoice_out', 'source_id' => $id, 'payload' => $extra + ['number' => '26-3000-'.$id, 'partner_source_id' => '100', 'issue_date' => '2026-12-01', 'due_date' => '2026-12-31', 'currency' => 'BAM', 'gross_amount' => $gross]];
     }
 
+    public function test_four_decimals_from_erp_are_not_thousands(): void
+    {
+        $this->ingest([$this->out('1', '1170.0000', ['net_amount' => '1000.0000', 'tax_amount' => '170.0000'])]);
+
+        $invoice = Invoice::first();
+        $this->assertSame(['1170.0000', '1000.0000', '170.0000'], [$invoice->gross_amount, $invoice->net_amount, $invoice->tax_amount]);
+    }
+
+    public function test_repair_restores_amounts_multiplied_by_ten_thousand_once(): void
+    {
+        $return = ['type' => 'credit_note', 'related_source_id' => '1', 'net_amount' => '-100.0000', 'tax_amount' => '-17.0000'];
+        $this->ingest([$this->out('1', '1170.0000', ['net_amount' => '1000.0000', 'tax_amount' => '170.0000']), $this->out('2', '-117.0000', $return), $this->out('3', '55.5500')]);
+        \Illuminate\Support\Facades\DB::table('invoices')->whereIn('erp_source_id', ['1', '2'])->update(['gross_amount' => \Illuminate\Support\Facades\DB::raw('gross_amount * 10000'), 'net_amount' => \Illuminate\Support\Facades\DB::raw('net_amount * 10000'), 'tax_amount' => \Illuminate\Support\Facades\DB::raw('tax_amount * 10000')]);
+        \Illuminate\Support\Facades\DB::table('allocations')->update(['amount' => \Illuminate\Support\Facades\DB::raw('amount * 10000')]);
+
+        $this->artisan('erp:repair-amounts')->assertSuccessful();
+        $this->assertSame('11700000.0000', Invoice::where('erp_source_id', '1')->first()->gross_amount, 'bez --apply se ništa ne mijenja');
+        $this->artisan('erp:repair-amounts', ['--apply' => true])->assertSuccessful();
+        $this->artisan('erp:repair-amounts', ['--apply' => true])->assertSuccessful();
+
+        $invoice = Invoice::where('erp_source_id', '1')->first();
+        $credit = Invoice::where('erp_source_id', '2')->first();
+        $this->assertSame(['1170.0000', '1000.0000', '170.0000'], [$invoice->gross_amount, $invoice->net_amount, $invoice->tax_amount]);
+        $this->assertSame(['117.0000', '100.0000'], [$credit->gross_amount, $credit->net_amount]);
+        $this->assertSame('1053.0000', \App\Domain\Invoices\OpenAmount::of($invoice));
+        $this->assertSame('0.0000', \App\Domain\Invoices\OpenAmount::unusedCredit($credit));
+        $this->assertSame('55.5500', Invoice::where('erp_source_id', '3')->first()->gross_amount);
+    }
+
     public function test_return_from_erp_reduces_its_invoice_in_either_order(): void
     {
         $return = ['type' => 'credit_note', 'related_source_id' => '1', 'net_amount' => '-100.00', 'tax_amount' => '-17.00'];
