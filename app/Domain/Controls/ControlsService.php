@@ -117,6 +117,15 @@ class ControlsService
         }
 
         // 9. ERP razlike i zdravlje integracija
+        // 8. Naplata: prekršena obećanja i kupci preko limita
+        $broken = Invoice::where('organization_id', $orgId)->where('direction', 'receivable')->whereNotIn('status', array_merge(InvoiceStatus::CLOSED, [InvoiceStatus::PAID, InvoiceStatus::RECONCILED]))->whereDate('promised_on', '<', $today->toDateString())->count();
+        if ($broken > 0) {
+            $items[] = new ControlItem('receivable_promise_broken', 'warn', 'Prekršeno obećanje uplate', sprintf('%d potraživanja: obećani datum uplate je prošao, a faktura je i dalje otvorena.', $broken), route('receivables.index'), 'Pozovi kupca, zabilježi novo obećanje');
+        }
+        foreach (app(\App\Domain\Receivables\Aging::class)->build($organization, \App\Domain\Access\Scope::all(), $today)['customers']->filter(fn ($c) => $c['over_limit']) as $c) {
+            $items[] = new ControlItem('receivable_over_limit', 'warn', 'Kupac preko limita', sprintf('%s: otvoreno %s, limit %s.', $c['partner']->name, \App\Domain\Money\Money::format($c['by_currency'][$c['limit_currency']]['total'], $c['limit_currency']), \App\Domain\Money\Money::format($c['limit'], $c['limit_currency'])), route('receivables.index'), 'Zaustavi novu isporuku ili podigni limit uz razlog');
+        }
+
         $erp = ErpDiscrepancy::where('status', 'open')->orderByDesc('created_at')->limit(50)->get();
         foreach ($erp as $e) {
             $items[] = new ControlItem('erp_discrepancy', 'warn', 'Razlika prema PANTHEON-u', sprintf('%s #%s, polje %s: u aplikaciji „%s“, u ERP-u „%s“.', class_basename($e->subject_type ?? 'zapis'), $e->subject_id, $e->field, $e->app_value, $e->erp_value), null, 'Riješi: ko je u pravu');

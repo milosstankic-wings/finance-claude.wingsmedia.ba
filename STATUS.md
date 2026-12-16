@@ -26,3 +26,9 @@
 - Izvoz CSV (`;`, BOM, decimalni zarez) i XLSX (openspout) s ekrana Fakture, Obaveze/Potraživanja, Banke → račun, Plan (događaji i 13 sedmica). Isti filter i ista prava kao ekran; bankovne transakcije i plan s platama traže `export.sensitive`. Svaki izvoz u `exports_log`.
 - Računi partnera (Obaveze → Računi partnera): unos kao nepotvrđen, potvrda druge osobe uz obavezan opis provjere (telefon, poznati kontakt), odbijanje, povlačenje; promjena računa je označena uz prethodni potvrđeni. Kontrole prijavljuju nepotvrđen račun na otvorenoj obavezi.
 - Testovi: 156 (155 prolazi, 1 preskočen).
+
+## 16.12.2026 – ciklus 4
+- Prijem iz mejla: `mail:ingest` svakih 10 min (samo kad je `MAIL_INGEST_DRIVER=graph`), Graph klijent s aplikacijskim tokenom, klasifikacija po sandučetu / pošiljaocu banke / ključnim riječima; izvod → `StatementImportService` (idempotentno po hashu), faktura → dokument + cjevovod, ostalo → karantin. Greška na jednom prilogu ne ruši ostale; status u `integration_health` (mail_ingest) i na Kontrolama. Testirano s izvorom iz niza; stvarni Graph čeka ključeve.
+- Naplata (`/naplata`): starosna struktura, kupci po kašnjenju s limitom, obećanjem i istorijom, obećanje po fakturi, izvoz. Nova polja: `partners.credit_limit`, `partners.customer_kind`, `invoices.promised_on/promise_note/promised_by`.
+- Navigacija: Obaveze i Naplata su odvojene stavke.
+- Testovi: 165 (164 prolazi, 1 preskočen).

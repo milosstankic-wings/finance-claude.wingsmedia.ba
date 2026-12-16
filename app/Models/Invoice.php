@@ -18,6 +18,7 @@ class Invoice extends Model
             'issue_date' => 'date',
             'delivery_date' => 'date',
             'due_date' => 'date',
+            'promised_on' => 'date',
             'verified_at' => 'datetime',
             'approved_at' => 'datetime',
             'cancelled_at' => 'datetime',
@@ -36,6 +37,11 @@ class Invoice extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    public function promisedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'promised_by');
     }
 
     public function partner(): BelongsTo

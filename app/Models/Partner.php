@@ -17,6 +17,7 @@ class Partner extends Model
         return [
             'is_supplier' => 'boolean',
             'is_customer' => 'boolean',
+            'credit_limit' => 'decimal:4',
         ];
     }
 

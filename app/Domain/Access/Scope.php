@@ -66,6 +66,12 @@ final class Scope
         return new self(false, [], [], false, false, false, false, false, false, false);
     }
 
+    /** Puni opseg za sistemske poslove (kontrole, raspored); nikad za zahtjev korisnika. */
+    public static function all(): self
+    {
+        return new self(true, null, null, true, true, true, true, true, true, true);
+    }
+
     /** Filter za upit nad fakturama. Bez prava: prazan skup, nikad sve. */
     public function applyToInvoices(Builder $query): Builder
     {

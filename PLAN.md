@@ -29,6 +29,9 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 - ✅ Izvoz CSV/XLSX filtriranog s ekrana Fakture, Obaveze, Banke (račun), Plan (događaji, 13 sedmica); svaki izvoz u exports_log, osjetljivi traže posebno pravo
 
 ## Faza 2 – nabavka, zalihe, naplata, porezi
+- ✅ Prijem iz mejla (Microsoft Graph, Mail.Read samo na odobrena sandučad): svaka poruka jednom, prilozi u karantin, izvodi u uvoz s kontrolama, fakture u Enin inbox, ostalo evidentirano; isključeno dok Miloš ne registruje aplikaciju (docs/M365.md)
+- ✅ Naplata: ekran Naplata s razredima kašnjenja (nedospjelo, 1–15, 16–30, 31–60, 61–90, >90) po valuti i kupcu, limit i vrsta kupca, obećana uplata po fakturi, istorija kašnjenja, prodaja vidi samo svoje kupce; kontrole za prekršeno obećanje i kupca preko limita
+- ⬜ Nabavka i zalihe, porezi (PDV, akontacije), vezivanje narudžbi
 ## Faza 3 – profitabilnost
 ## Faza 4 – Brain, AI, MCP
 

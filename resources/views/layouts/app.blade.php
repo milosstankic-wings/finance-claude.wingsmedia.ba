@@ -14,7 +14,8 @@
         ['today', 'Danas', null],
         ['documents.index', 'Fakture', \App\Domain\Access\Permissions::DOCUMENTS_VIEW],
         ['banking.index', 'Banke', \App\Domain\Access\Permissions::BANK_VIEW],
-        ['invoices.index', 'Obaveze i naplata', \App\Domain\Access\Permissions::INVOICES_VIEW],
+        ['invoices.index', 'Obaveze', \App\Domain\Access\Permissions::INVOICES_VIEW],
+        ['receivables.index', 'Naplata', [\App\Domain\Access\Permissions::RECEIVABLES_VIEW_ALL, \App\Domain\Access\Permissions::RECEIVABLES_VIEW_ASSIGNED, \App\Domain\Access\Permissions::INVOICES_VIEW]],
         ['plan.index', 'Plan 13 sedmica', \App\Domain\Access\Permissions::PLAN_VIEW],
         ['controls.index', 'Kontrole', \App\Domain\Access\Permissions::CONTROLS_VIEW],
         ['settings.index', 'Postavke', null],
@@ -25,7 +26,7 @@
         <a class="brand" href="{{ route('today') }}"><img src="{{ asset('img/wings-media-logo.svg') }}" alt="Wings Media"><span>Finance</span></a>
         <nav class="nav" aria-label="Glavna navigacija">
             @foreach ($nav as [$route, $label, $perm])
-                @if (\Illuminate\Support\Facades\Route::has($route) && ($perm === null || auth()->user()?->can($perm)))
+                @if (\Illuminate\Support\Facades\Route::has($route) && ($perm === null || (is_array($perm) ? auth()->user()?->canAny($perm) : auth()->user()?->can($perm))))
                     <a href="{{ route($route) }}" class="{{ request()->routeIs(str_replace('.index', '', $route).'*') ? 'active' : '' }}">{{ $label }}</a>
                 @endif
             @endforeach
