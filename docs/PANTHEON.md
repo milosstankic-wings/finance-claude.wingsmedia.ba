@@ -1,0 +1,94 @@
+# PANTHEON: šta treba Wings Financeu i kako to dobiti
+
+Za: Miloša (ima pristup bazi WINGSMEDIA na SERVER\DATALAB), Tarika i Iliju.
+Pravilo: aplikacija iz PANTHEON-a samo čita. Ništa se ne piše u ERP, baza se ne otvara prema internetu, korisnik za čitanje vidi samo poglede koje mi odobrimo.
+
+## 1. Korak odmah: istraživanje šeme (pošalji rezultate)
+
+Pokreni u SSMS nad bazom WINGSMEDIA i sačuvaj svaki rezultat kao CSV (desni klik na rezultat → Save Results As). Ovi upiti ništa ne mijenjaju i ne pretpostavljaju nazive PANTHEON tabela.
+
+```sql
+-- 1a. Sve tabele sa brojem redova
+SELECT s.name AS shema, t.name AS tabela, SUM(p.rows) AS redova
+FROM sys.tables t
+JOIN sys.schemas s ON s.schema_id = t.schema_id
+JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0,1)
+GROUP BY s.name, t.name
+ORDER BY redova DESC;
+```
+
+```sql
+-- 1b. Svi pogledi
+SELECT s.name AS shema, v.name AS pogled
+FROM sys.views v JOIN sys.schemas s ON s.schema_id = v.schema_id
+ORDER BY 1, 2;
+```
+
+```sql
+-- 1c. Sve kolone (veliki rezultat, to je u redu)
+SELECT TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION, COLUMN_NAME, DATA_TYPE,
+       CHARACTER_MAXIMUM_LENGTH, NUMERIC_PRECISION, NUMERIC_SCALE, IS_NULLABLE
+FROM INFORMATION_SCHEMA.COLUMNS
+ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION;
+```
+
+```sql
+-- 1d. Strani ključevi (veze među tabelama)
+SELECT fk.name AS veza,
+       OBJECT_NAME(fk.parent_object_id) AS iz_tabele,
+       COL_NAME(fkc.parent_object_id, fkc.parent_column_id) AS iz_kolone,
+       OBJECT_NAME(fk.referenced_object_id) AS u_tabelu,
+       COL_NAME(fkc.referenced_object_id, fkc.referenced_column_id) AS u_kolonu
+FROM sys.foreign_keys fk
+JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
+ORDER BY 2, 1;
+```
+
+```sql
+-- 1e. Verzija servera i baze
+SELECT @@VERSION AS sql_server, DB_NAME() AS baza, SUSER_SNAME() AS prijavljen;
+```
+
+Uz to mi pošalji: verziju i ediciju PANTHEON-a (Pomoć → O programu), spisak modula koji se koriste (robno, POS, plate, osnovna sredstva), broj poslovnica i magacina, i da li je jedna firma ili više u istoj bazi.
+
+Kad dobijem 1a–1e, pišem konkretne upite za uzorke (partneri, ulazne i izlazne fakture sa stavkama, otvorene stavke, avansi, prijemi, kursna lista, zaključani periodi) i definicije pogleda iz koraka 3. Nazive tabela ne pogađam unaprijed: codex to zabranjuje, a pogrešno mapiranje je skuplje od jednog dana čekanja.
+
+## 2. Šta mi treba od API-ja (ako ga praviš sutra)
+
+Dovoljno je čitanje. Za svaki skup treba filtriranje po vremenu izmjene i stabilni ID zapisa, da sinhronizacija bude inkrementalna i ponovljiva.
+
+| Skup | Polja koja moraju postojati | Filter |
+|---|---|---|
+| Partneri | ID, naziv, JIB, PDV broj, adresa, država, kupac/dobavljač, računi (IBAN), vrijeme izmjene | izmijenjeno od |
+| Ulazne fakture (zaglavlje) | ID, broj, vrsta dokumenta, partner ID, datum dokumenta, datum dospijeća, valuta, kurs, osnovica, PDV, ukupno, status, povezani predračun/avans, vrijeme izmjene, storno oznaka | izmijenjeno od, datum od/do |
+| Stavke ulaznih faktura | ID, faktura ID, šifra artikla, naziv, količina, jedinica, cijena, rabat, PDV stopa, iznos, magacin | faktura ID |
+| Izlazne fakture + stavke | isto kao ulazne, plus kanal/poslovnica | isto |
+| Otvorene stavke | partner ID, dokument ID, dospijeće, iznos, plaćeno, ostatak, valuta | na dan |
+| Avansi i zatvaranja | avans ID, partner, iznos, povezani dokumenti | izmijenjeno od |
+| Prijemi i narudžbe | ID, broj, partner, datum, stavke sa količinama | izmijenjeno od |
+| Kursna lista | datum, valuta, kurs, izvor | datum od |
+| Zaključani periodi | period, zaključan od, ko | svi |
+| Zbirovi bruto bilansa | konto, period, duguje, potražuje, saldo | period |
+
+Tehnički: HTTPS, autentikacija tokenom ili basic nalogom samo za čitanje, JSON, paginacija, i dokument ili primjer poziva za svaki skup. Ako API ne može dati polje, bolje da polje nedostaje nego da vrati nulu.
+
+## 3. Alternativa ili dopuna: pogledi i korisnik samo za čitanje
+
+Ako je lakše od API-ja, ili za skupove koje API ne pokriva. Pogledi idu u posebnu šemu `wf`, korisnik ima SELECT samo na toj šemi. Definicije pogleda šaljem nakon koraka 1.
+
+```sql
+USE WINGSMEDIA;
+CREATE SCHEMA wf AUTHORIZATION dbo;
+CREATE LOGIN wings_finance_ro WITH PASSWORD = '<jaka lozinka, nikad u chat>', CHECK_POLICY = ON;
+CREATE USER wings_finance_ro FOR LOGIN wings_finance_ro;
+GRANT SELECT ON SCHEMA::wf TO wings_finance_ro;
+-- namjerno: bez prava na dbo i bez prava pisanja
+```
+
+## 4. Kako podaci stižu do aplikacije
+
+Server s PANTHEON-om je u lokalnoj mreži i ne otvara se prema internetu. Mali konektor (PowerShell skripta kao zakazani zadatak na Windows računaru koji vidi SERVER\DATALAB, bez instalacije) svakih 15 minuta čita inkrement iz API-ja ili pogleda `wf.*`, pakuje JSON, potpisuje ga tajnim ključem i šalje na `https://finance-claude.wingsmedia.ba/api/v1/erp/packages`. Aplikacija provjerava potpis i redoslijed, pamti svaki paket (ponovljeno slanje ne pravi duplikate), mapira zapise i razlike stavlja na ekran Kontrole. Konektor i format paketa su u repozitoriju pod `connector/` (nastaje u ciklusu 1).
+
+## 5. Šta se radi kasnije
+
+Faza 2: magacini, zalihe po lokaciji, nabavna vrijednost prodate robe, POS, pouzeća. Faza 3: plate u zbiru, investicije, krediti, rezultat. Uz svaki skup: način knjiženja POS-a, pouzeća, rabata, carine, povrata i početnih salda, i ko rješava razliku između aplikacije i knjigovodstva.
