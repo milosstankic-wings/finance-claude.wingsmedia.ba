@@ -77,5 +77,5 @@
 - Prijem na ekranu Nabavka umanjuje dolazak; fizičko stanje raste tek uvozom prijema iz Komorana.
 - Ispravka: uvoz CSV/XLSX kroz pregledač (Zalihe, Kuriri) nije radio jer privremeni fajl nema ekstenziju; format se sada prepoznaje po sadržaju.
 - Kontrole: `inventory_oversold`, `reservation_unknown_status`, `reservation_stale`, `purchase_order_overdue`, `purchase_order_without_lines`.
-- `OrdersDemoSeeder` (idempotentan, može sam na postojećem demou). `public/.htaccess` je sada u repozitoriju.
+- `OrdersDemoSeeder` (idempotentan, može sam na postojećem demou). `public/.htaccess` u repozitoriju je usklađen s onim na demou (HTTPS, noindex).
 - Testovi: 204 (203 prolazi, 1 preskočen).
