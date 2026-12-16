@@ -23,7 +23,7 @@ use Illuminate\View\View;
  */
 class InvoicesController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|\Symfony\Component\HttpFoundation\StreamedResponse
     {
         abort_unless($request->user()->can(Permissions::INVOICES_VIEW), 403);
         $user = $request->user();
@@ -44,6 +44,16 @@ class InvoicesController extends Controller
             ->when($q !== '', fn ($qq) => $qq->where(fn ($w) => $w->where('number', 'like', "%$q%")->orWhereHas('partner', fn ($p) => $p->where('name', 'like', "%$q%"))))
             ->orderByRaw("case when status in ('awaiting_approval') then 0 when status in ('verified') then 1 when status in ('approved','payment_planned','partially_paid') then 2 else 3 end")
             ->orderBy('due_date');
+
+        if ($request->filled('export')) {
+            return app(\App\Domain\Export\Exporter::class)->stream($direction === 'payable' ? 'obaveze' : 'potrazivanja', [
+                ['key' => 'partner', 'label' => 'Partner'], ['key' => 'number', 'label' => 'Broj'], ['key' => 'type', 'label' => 'Tip'], ['key' => 'issue_date', 'label' => 'Datum', 'type' => 'date'], ['key' => 'due_date', 'label' => 'Dospijeće', 'type' => 'date'],
+                ['key' => 'gross_amount', 'label' => 'Iznos', 'type' => 'money'], ['key' => 'open_amount', 'label' => 'Otvoreno', 'type' => 'money'], ['key' => 'currency', 'label' => 'Valuta'], ['key' => 'status', 'label' => 'Status'], ['key' => 'brand', 'label' => 'Brend'], ['key' => 'order_reference', 'label' => 'Narudžba'], ['key' => 'probable', 'label' => 'Vjerovatno'],
+            ], (clone $query)->limit(5000)->get()->map(fn ($i) => [
+                'partner' => $i->partner?->name, 'number' => $i->number, 'type' => $i->type, 'issue_date' => $i->issue_date, 'due_date' => $i->due_date, 'gross_amount' => $i->gross_amount,
+                'open_amount' => in_array($i->status, InvoiceStatus::CLOSED, true) ? '0' : OpenAmount::of($i), 'currency' => $i->currency, 'status' => InvoiceStatus::LABELS[$i->status] ?? $i->status, 'brand' => $i->brand, 'order_reference' => $i->order_reference, 'probable' => $i->is_probable ? 'da' : '',
+            ]), (string) $request->query('export'), $user, ['direction' => $direction, 'status' => $status, 'q' => $q]);
+        }
 
         $invoices = $query->paginate(50)->withQueryString();
         $invoices->getCollection()->each(fn ($i) => $i->open_amount = in_array($i->status, InvoiceStatus::CLOSED, true) ? '0.0000' : OpenAmount::of($i));

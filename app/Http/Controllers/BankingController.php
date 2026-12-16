@@ -19,6 +19,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Banke: računi i dug, izvodi s kontrolama, kretanje novca. Uvoz je idempotentan; prihvatanje bez kontrola samo uz razlog.
@@ -114,13 +115,27 @@ class BankingController extends Controller
         return redirect()->route('banking.statement', $statement)->with('status', 'Izvod prihvaćen uz razlog. Zabilježeno u audit.');
     }
 
-    public function account(Request $request, BankAccount $account, CreditPosition $credit): View
+    public function account(Request $request, BankAccount $account, CreditPosition $credit): View|StreamedResponse
     {
         abort_unless($request->user()->can(Permissions::BANK_VIEW), 403);
         abort_unless($account->organization_id === $request->user()->organization_id, 404);
         $from = $request->query('from', Carbon::now()->subDays(60)->toDateString());
         $to = $request->query('to', Carbon::now()->toDateString());
         $kind = $request->query('kind');
+        $transactions = Transaction::with(['statement', 'transferLink'])->where('bank_account_id', $account->id)->whereDate('booked_on', '>=', $from)->whereDate('booked_on', '<=', $to)->when($kind, fn ($q) => $q->where('kind', $kind))->orderByDesc('booked_on')->orderByDesc('id');
+
+        if ($request->filled('export')) {
+            abort_unless($request->user()->can(Permissions::EXPORT_SENSITIVE), 403, 'Izvoz bankovnih transakcija traži pravo za osjetljive izvoze.');
+
+            return app(\App\Domain\Export\Exporter::class)->stream('transakcije-'.$account->name, [
+                ['key' => 'booked_on', 'label' => 'Datum', 'type' => 'date'], ['key' => 'value_date', 'label' => 'Valuta datum', 'type' => 'date'], ['key' => 'counterparty_name', 'label' => 'Partner'], ['key' => 'counterparty_account', 'label' => 'Račun partnera'],
+                ['key' => 'description', 'label' => 'Opis'], ['key' => 'reference', 'label' => 'Referenca'], ['key' => 'amount', 'label' => 'Iznos', 'type' => 'money'], ['key' => 'currency', 'label' => 'Valuta'], ['key' => 'amount_bam', 'label' => 'KM', 'type' => 'money'],
+                ['key' => 'kind', 'label' => 'Vrsta'], ['key' => 'match_status', 'label' => 'Uparivanje'], ['key' => 'statement', 'label' => 'Izvod'],
+            ], (clone $transactions)->limit(10000)->get()->map(fn ($t) => [
+                'booked_on' => $t->booked_on, 'value_date' => $t->value_date, 'counterparty_name' => $t->counterparty_name, 'counterparty_account' => $t->counterparty_account, 'description' => $t->description, 'reference' => $t->reference,
+                'amount' => $t->amount, 'currency' => $t->currency, 'amount_bam' => $t->amount_bam, 'kind' => $t->kind, 'match_status' => $t->match_status, 'statement' => $t->statement?->statement_number,
+            ]), (string) $request->query('export'), $request->user(), ['account' => $account->id, 'from' => $from, 'to' => $to, 'kind' => $kind], true);
+        }
 
         return view('banking.account', [
             'account' => $account->load('bank'),
@@ -128,7 +143,7 @@ class BankingController extends Controller
             'from' => $from,
             'to' => $to,
             'kind' => $kind,
-            'transactions' => Transaction::with(['statement', 'transferLink'])->where('bank_account_id', $account->id)->whereDate('booked_on', '>=', $from)->whereDate('booked_on', '<=', $to)->when($kind, fn ($q) => $q->where('kind', $kind))->orderByDesc('booked_on')->orderByDesc('id')->paginate(100)->withQueryString(),
+            'transactions' => $transactions->paginate(100)->withQueryString(),
             'kinds' => Transaction::where('bank_account_id', $account->id)->distinct()->orderBy('kind')->pluck('kind'),
         ]);
     }

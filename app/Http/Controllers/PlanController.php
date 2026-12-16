@@ -20,7 +20,7 @@ use Illuminate\View\View;
  */
 class PlanController extends Controller
 {
-    public function index(Request $request, DecisionQueue $queue, Calendar $calendar, PlanEventSync $sync): View
+    public function index(Request $request, DecisionQueue $queue, Calendar $calendar, PlanEventSync $sync): View|\Symfony\Component\HttpFoundation\StreamedResponse
     {
         abort_unless($request->user()->can(Permissions::PLAN_VIEW), 403);
         $user = $request->user();
@@ -41,6 +41,11 @@ class PlanController extends Controller
             ->whereDate('expected_on', '>=', $today->toDateString())->whereDate('expected_on', '<=', $today->copy()->addDays(91)->toDateString())
             ->orderBy('expected_on')->orderByDesc('amount');
         $scope->applyToPlanEvents($events);
+        $weeks = $spend->forecast ? $calendar->thirteenWeeks($spend->forecast) : [];
+
+        if ($request->filled('export')) {
+            return $this->export($request, $events, $weeks, $scope);
+        }
 
         return view('plan.index', [
             'today' => $today,
@@ -49,7 +54,7 @@ class PlanController extends Controller
             'spend' => $spend,
             'items' => array_values(array_filter($decision['items'], $visibleKinds)),
             'budget' => $decision['budget_bam'],
-            'weeks' => $spend->forecast ? $calendar->thirteenWeeks($spend->forecast) : [],
+            'weeks' => $weeks,
             'months' => $spend->forecast ? $calendar->monthly($spend->forecast, 18) : [],
             'events' => $events->get(),
             'canDecide' => $user->can(Permissions::PLAN_EDIT),
@@ -78,5 +83,27 @@ class PlanController extends Controller
         }
 
         return redirect()->route('plan.index', ['scenario' => $request->query('scenario')])->with('status', 'Odluka zabilježena u planu. Plaćanje se i dalje izvršava u banci, ne ovdje.');
+    }
+
+    private function export(Request $request, $events, array $weeks, Scope $scope): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $exporter = app(\App\Domain\Export\Exporter::class);
+        $format = (string) $request->query('export');
+        if ($request->query('what') === 'weeks') {
+            return $exporter->stream('plan-13-sedmica', [
+                ['key' => 'week_no', 'label' => 'Sedmica', 'type' => 'int'], ['key' => 'week_start', 'label' => 'Od'], ['key' => 'week_end', 'label' => 'Do'], ['key' => 'inflow', 'label' => 'Prilivi KM', 'type' => 'money'],
+                ['key' => 'outflow', 'label' => 'Odlivi KM', 'type' => 'money'], ['key' => 'net', 'label' => 'Neto KM', 'type' => 'money'], ['key' => 'lowest_available', 'label' => 'Najniže raspoloživo KM', 'type' => 'money'], ['key' => 'lowest_date', 'label' => 'Dan'], ['key' => 'closing', 'label' => 'Kraj sedmice KM', 'type' => 'money'], ['key' => 'complete', 'label' => 'Potpuna'],
+            ], array_map(fn ($w) => array_merge($w, ['complete' => $w['complete'] ? 'da' : 'ne']), $weeks), $format, $request->user(), ['scenario' => $request->query('scenario')], $scope->canSeePayroll);
+        }
+        $rows = $events->get()->map(fn ($e) => [
+            'expected_on' => $e->expected_on, 'due_on' => $e->due_on, 'partner' => $e->partner?->name, 'title' => $e->title, 'kind' => $e->kind, 'amount' => $e->amount, 'currency' => $e->currency,
+            'certainty' => $e->certainty, 'probable' => $e->is_probable ? 'da' : '', 'status' => $e->status, 'days_overdue' => $e->days_overdue,
+        ]);
+        abort_if($rows->contains(fn ($r) => $r['kind'] === 'payroll') && ! $scope->canExportSensitive, 403, 'Izvoz plana s platama traži pravo za osjetljive izvoze.');
+
+        return $exporter->stream('plan-dogadjaji', [
+            ['key' => 'expected_on', 'label' => 'Očekivano', 'type' => 'date'], ['key' => 'due_on', 'label' => 'Rok', 'type' => 'date'], ['key' => 'partner', 'label' => 'Partner'], ['key' => 'title', 'label' => 'Stavka'], ['key' => 'kind', 'label' => 'Vrsta'],
+            ['key' => 'amount', 'label' => 'Iznos', 'type' => 'money'], ['key' => 'currency', 'label' => 'Valuta'], ['key' => 'certainty', 'label' => 'Sigurnost'], ['key' => 'probable', 'label' => 'Vjerovatno'], ['key' => 'status', 'label' => 'Status'], ['key' => 'days_overdue', 'label' => 'Kasni dana', 'type' => 'int'],
+        ], $rows, $format, $request->user(), ['scenario' => $request->query('scenario')], $rows->contains(fn ($r) => $r['kind'] === 'payroll'));
     }
 }

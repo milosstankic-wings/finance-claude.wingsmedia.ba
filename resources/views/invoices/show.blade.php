@@ -16,7 +16,7 @@
     </div>
 
     @if (! $sumsOk)<div class="alert bad">Osnovica + porez − popust + dostava ≠ ukupno. {{ $invoice->sum_mismatch_note ? 'Objašnjenje: '.$invoice->sum_mismatch_note : 'Nema objašnjenja; obaveza se ne može odobriti dok se ne objasni.' }}</div>@endif
-    @if ($invoice->partnerBankAccount && $invoice->partnerBankAccount->status !== 'verified')<div class="alert warn">Račun partnera na ovoj fakturi nije potvrđen ({{ $invoice->partnerBankAccount->status }}). Promjena računa dobavljača se potvrđuje drugim kanalom, ne mejlom.</div>@endif
+    @if ($invoice->partnerBankAccount && $invoice->partnerBankAccount->status !== 'verified')<div class="alert warn">Račun partnera na ovoj fakturi nije potvrđen ({{ $invoice->partnerBankAccount->status }}). Promjena računa dobavljača se potvrđuje drugim kanalom, ne mejlom. <a href="{{ route('invoices.partner-accounts') }}">Računi partnera</a></div>@endif
     @if ($invoice->is_probable)<div class="alert warn">Vjerovatna obaveza: ulazi u plan kao „vjerovatno“, ne kao potvrđeno.</div>@endif
 
     <div class="split">

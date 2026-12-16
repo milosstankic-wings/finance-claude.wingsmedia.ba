@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class DocumentsController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|\Symfony\Component\HttpFoundation\StreamedResponse
     {
         abort_unless($request->user()->can(Permissions::DOCUMENTS_VIEW), 403);
         $orgId = $request->user()->organization_id;
@@ -33,6 +33,19 @@ class DocumentsController extends Controller
             ->when($status, fn ($qq) => $qq->where('status', $status))
             ->when($q !== '', fn ($qq) => $qq->where(fn ($w) => $w->where('number', 'like', "%$q%")->orWhereHas('partner', fn ($p) => $p->where('name', 'like', "%$q%"))->orWhereHas('file', fn ($f) => $f->where('original_name', 'like', "%$q%"))))
             ->orderByDesc('created_at');
+
+        if ($request->filled('export')) {
+            $types = ['invoice' => 'Faktura', 'proforma' => 'Predračun', 'advance_invoice' => 'Avansna faktura', 'final_invoice' => 'Konačna faktura', 'credit_note' => 'Knjižno odobrenje', 'delivery_note' => 'Otpremnica', 'goods_receipt' => 'Prijemnica', 'customs' => 'Carinska deklaracija', 'transport' => 'Transport', 'contract' => 'Ugovor', 'statement' => 'Izvod', 'other' => 'Ostalo', 'unknown' => 'Nepoznato'];
+
+            return app(\App\Domain\Export\Exporter::class)->stream('fakture-inbox', [
+                ['key' => 'id', 'label' => 'ID', 'type' => 'int'], ['key' => 'received', 'label' => 'Primljeno', 'type' => 'datetime'], ['key' => 'type', 'label' => 'Tip'], ['key' => 'direction', 'label' => 'Smjer'],
+                ['key' => 'partner', 'label' => 'Partner'], ['key' => 'number', 'label' => 'Broj'], ['key' => 'document_date', 'label' => 'Datum', 'type' => 'date'], ['key' => 'due_date', 'label' => 'Dospijeće', 'type' => 'date'],
+                ['key' => 'total_amount', 'label' => 'Iznos', 'type' => 'money'], ['key' => 'currency', 'label' => 'Valuta'], ['key' => 'status', 'label' => 'Status'], ['key' => 'file', 'label' => 'Fajl'],
+            ], (clone $query)->limit(5000)->get()->map(fn ($d) => [
+                'id' => $d->id, 'received' => $d->created_at->timezone('Europe/Sarajevo'), 'type' => $types[$d->type] ?? $d->type, 'direction' => $d->direction === 'in' ? 'ulazni' : ($d->direction === 'out' ? 'izlazni' : ''),
+                'partner' => $d->partner?->name, 'number' => $d->number, 'document_date' => $d->document_date, 'due_date' => $d->due_date, 'total_amount' => $d->total_amount, 'currency' => $d->currency, 'status' => $d->status, 'file' => $d->file?->original_name,
+            ]), (string) $request->query('export'), $request->user(), ['status' => $status, 'q' => $q]);
+        }
 
         $counts = Document::where('organization_id', $orgId)->whereNull('parent_document_id')->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
 

@@ -6,7 +6,7 @@
         $badge = ['received' => 'muted', 'recognized' => '', 'verified' => 'ok', 'awaiting_approval' => 'warn', 'approved' => 'ok', 'rejected' => 'bad', 'duplicate' => 'bad', 'split' => 'muted'];
         $types = ['invoice' => 'Faktura', 'proforma' => 'Predračun', 'advance_invoice' => 'Avansna faktura', 'final_invoice' => 'Konačna faktura', 'credit_note' => 'Knjižno odobrenje', 'delivery_note' => 'Otpremnica', 'goods_receipt' => 'Prijemnica', 'customs' => 'Carinska deklaracija', 'transport' => 'Transport', 'contract' => 'Ugovor', 'statement' => 'Izvod', 'other' => 'Ostalo', 'unknown' => 'Nepoznato'];
     @endphp
-    <div class="page-head"><h1>Fakture</h1><span class="muted">Enin inbox: prijem, prepoznavanje, potvrda</span></div>
+    <div class="page-head"><h1>Fakture</h1><span class="muted">Enin inbox: prijem, prepoznavanje, potvrda</span><div class="actions">@include('partials.export')</div></div>
 
     @can(\App\Domain\Access\Permissions::DOCUMENTS_UPLOAD)
     <form method="POST" action="{{ route('documents.store') }}" enctype="multipart/form-data" id="uploadForm">

@@ -2,7 +2,7 @@
 @section('title', $account->name)
 @section('content')
     @php use App\Domain\Money\Money; $c = $account->currency; $f = fn ($v) => $v === null ? 'nepoznato' : Money::format($v, $c); @endphp
-    <div class="page-head"><h1>{{ $account->name }}</h1><span class="muted">{{ $account->bank->name }} · {{ $c }}</span><div class="actions"><a class="btn small" href="{{ route('banking.index') }}">Nazad</a></div></div>
+    <div class="page-head"><h1>{{ $account->name }}</h1><span class="muted">{{ $account->bank->name }} · {{ $c }}</span><div class="actions">@can(\App\Domain\Access\Permissions::EXPORT_SENSITIVE)@include('partials.export')@endcan<a class="btn small" href="{{ route('banking.index') }}">Nazad</a></div></div>
 
     <div class="grid grid-4">
         <div class="card stat"><div class="big-number">{{ $f($position['book_balance']) }}</div><div class="muted">saldo po izvodu {{ $position['last_statement_date'] ? \Illuminate\Support\Carbon::parse($position['last_statement_date'])->format('d.m.Y') : '' }}</div></div>

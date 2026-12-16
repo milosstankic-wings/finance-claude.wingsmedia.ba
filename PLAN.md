@@ -14,7 +14,7 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 ## Faza 1 – svakodnevna upotreba (Ena i Miloš)
 - ✅ Inbox dokumenata: upload (telefon/desktop), karantin, original + SHA-256, stranice, tipizacija, duplikati, potvrda zaglavlja
 - ✅ PDF tekst + OCR adapter (Tesseract na radniku, Null) + red poslova; Claude ekstraktor iza prekidača `DOCUMENTS_AI_EXTRACTOR`
-- ✅ Partneri i verzije računa dobavljača (domen); UI za potvrdu promjene računa ⬜
+- ✅ Partneri i verzije računa dobavljača: unos kao nepotvrđen, potvrda druge osobe uz zabilježen način provjere, povlačenje prethodnog (ekran Obaveze → Računi partnera)
 - ✅ Fakture, predračuni, avansi, raspodjele, statusi, četiri oka, prag odobrenja
 - ✅ Banke: računi, limiti, uvoz izvoda iz fajla (UI i komanda); parser NLB PDF potvrđen na stvarnim primjerima; ASA ⛔ (čeka primjere)
 - ✅ Kontrole salda, duplikati izvoda, vlastiti transferi, konverzije, kretanje novca
@@ -25,6 +25,8 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 - ✅ PANTHEON: format paketa, HMAC prijem, uvoz iz fajla, konektor; ⛔ pogledi `wf.*` i API adapter (čeka rezultate upita iz `docs/PANTHEON.md`)
 - 🟨 Obavezni testovi iz CODEX.md: 1–8 pokriveni; 9 (PANTHEON uparivanje) čeka podatke
 - ⛔ Demo deploy na finance-claude.wingsmedia.ba (čeka cPanel: PHP verzija, poddomen, MySQL)
+
+- ✅ Izvoz CSV/XLSX filtriranog s ekrana Fakture, Obaveze, Banke (račun), Plan (događaji, 13 sedmica); svaki izvoz u exports_log, osjetljivi traže posebno pravo
 
 ## Faza 2 – nabavka, zalihe, naplata, porezi
 ## Faza 3 – profitabilnost

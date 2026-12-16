@@ -21,3 +21,8 @@
 - Uparivanje plaćanja i faktura (`app/Domain/Reconciliation`): partner po IBAN-u ili nazivu, broj fakture iz opisa (prozori segmenata, normalizacija kao kod duplikata), iznos u podesivoj toleranciji. Automatski samo referenca + partner + valuta + iznos i jedinstven kandidat; sve drugo prijedlog. Dvije jednake uplate ostaju dvije. Ekran Banke → Uparivanje, komanda `reconciliation:run` svaki dan u 06:10.
 - Ekran Kontrole (`app/Domain/Controls`): izvodi na provjeri i koji kasne, nedostajući kurs, prijedlozi i neuparene transakcije, mogući duplikati dokumenata, zbir koji se ne slaže, obaveze bez roka, dospjele, odobrenja koja čekaju, nepotvrđeni računi dobavljača, OCR greške, pali poslovi, ERP razlike, zdravlje integracija, odstupanje prognoze, zatvoreni periodi.
 - Testovi: 148 (147 prolazi, 1 preskočen).
+
+## 16.12.2026 – ciklus 3
+- Izvoz CSV (`;`, BOM, decimalni zarez) i XLSX (openspout) s ekrana Fakture, Obaveze/Potraživanja, Banke → račun, Plan (događaji i 13 sedmica). Isti filter i ista prava kao ekran; bankovne transakcije i plan s platama traže `export.sensitive`. Svaki izvoz u `exports_log`.
+- Računi partnera (Obaveze → Računi partnera): unos kao nepotvrđen, potvrda druge osobe uz obavezan opis provjere (telefon, poznati kontakt), odbijanje, povlačenje; promjena računa je označena uz prethodni potvrđeni. Kontrole prijavljuju nepotvrđen račun na otvorenoj obavezi.
+- Testovi: 156 (155 prolazi, 1 preskočen).

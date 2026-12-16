@@ -7,7 +7,7 @@
         $types = ['invoice' => 'Faktura', 'proforma' => 'Predračun', 'advance_invoice' => 'Avansna', 'final_invoice' => 'Konačna', 'credit_note' => 'Knjižno odobrenje'];
     @endphp
     <div class="page-head"><h1>{{ $direction === 'payable' ? 'Obaveze' : 'Potraživanja' }}</h1><span class="muted">{{ $direction === 'payable' ? 'šta dugujemo, kome i do kada' : 'šta nam duguju' }}</span>
-        <div class="actions"><a class="btn small {{ $direction === 'payable' ? 'primary' : '' }}" href="{{ route('invoices.index', ['direction' => 'payable']) }}">Obaveze</a><a class="btn small {{ $direction === 'receivable' ? 'primary' : '' }}" href="{{ route('invoices.index', ['direction' => 'receivable']) }}">Potraživanja</a></div>
+        <div class="actions">@include('partials.export')<a class="btn small" href="{{ route('invoices.partner-accounts') }}">Računi partnera</a><a class="btn small {{ $direction === 'payable' ? 'primary' : '' }}" href="{{ route('invoices.index', ['direction' => 'payable']) }}">Obaveze</a><a class="btn small {{ $direction === 'receivable' ? 'primary' : '' }}" href="{{ route('invoices.index', ['direction' => 'receivable']) }}">Potraživanja</a></div>
     </div>
 
     @if ($exposure)

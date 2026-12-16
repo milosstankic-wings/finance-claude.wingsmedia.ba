@@ -44,7 +44,7 @@
     </section>
 
     <section class="card">
-        <div class="card-title"><h2>13 sedmica</h2><span class="meta">prilivi, odlivi, najniže raspoloživo u sedmici (svi računi u KM)</span></div>
+        <div class="card-title"><h2>13 sedmica</h2><span class="meta">prilivi, odlivi, najniže raspoloživo u sedmici (svi računi u KM) · @include('partials.export', ['what' => 'weeks'])</span></div>
         @if (empty($weeks))
             <p class="muted">Projekcija nije dostupna: {{ implode('; ', $spend->missingInputs) ?: 'nema podataka' }}.</p>
         @else
@@ -66,7 +66,7 @@
 
     <div class="split">
         <section class="card">
-            <div class="card-title"><h2>Događaji u planu</h2><span class="meta">{{ $events->count() }} u narednih 91 dan</span></div>
+            <div class="card-title"><h2>Događaji u planu</h2><span class="meta">{{ $events->count() }} u narednih 91 dan · @include('partials.export', ['what' => 'events'])</span></div>
             <div class="table-wrap"><table>
                 <thead><tr><th>Očekivano</th><th>Stavka</th><th class="num">Iznos</th><th>Status</th></tr></thead>
                 <tbody>

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Document;
 use App\Models\Invoice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -48,6 +49,11 @@ class PartnerBankAccount extends Model
         $n = strtoupper(preg_replace('/\s+/', '', $iban) ?? '');
 
         return $n === '' ? null : $n;
+    }
+
+    public function sourceDocument(): BelongsTo
+    {
+        return $this->belongsTo(Document::class, 'source_document_id');
     }
 
     public function invoices(): \Illuminate\Database\Eloquent\Relations\HasMany
