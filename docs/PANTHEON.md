@@ -53,6 +53,13 @@ Uz to mi pošalji: verziju i ediciju PANTHEON-a (Pomoć → O programu), spisak 
 
 Kad dobijem 1a–1e, pišem konkretne upite za uzorke (partneri, ulazne i izlazne fakture sa stavkama, otvorene stavke, avansi, prijemi, kursna lista, zaključani periodi) i definicije pogleda iz koraka 3. Nazive tabela ne pogađam unaprijed: codex to zabranjuje, a pogrešno mapiranje je skuplje od jednog dana čekanja.
 
+### 1.1 Šta je istraživanje pokazalo (16.12.2026)
+
+- Rezultati 1a–1d primljeni: SQL Server 2022, baza WINGSMEDIA, tabele `dbo.tHE_*` i `dbo.tPA_*`.
+- Dokumenti su u `tHE_Move` (zaglavlje) i `tHE_MoveItem` (stavke), narudžbe u `tHE_Order` i `tHE_OrderItem`, partneri u `tHE_SetSubj`, kursna lista u `tHE_SetFXRate`, vrste dokumenata u `tPA_SetDocType`. Vrijeme izmjene je `adTimeChg`, stabilni ID je `anQId`.
+- **Glavna knjiga je prazna** (`tHE_AcctTrans` i `tHE_AcctTransItem` imaju 0 redova), kao i bankovni izvodi (`tDE_BankStmnt*`). Otvorene stavke, zaključani periodi i bruto bilans zato ne mogu doći iz ove baze. Otvoreno pitanje za Miloša: gdje se vodi knjigovodstvo.
+- Koja vrsta dokumenta je faktura, prijem ili POS račun ne vidi se iz šeme. To daje upit `connector/istrazivanje-dokumenti.sql` (rezultat `2a`); bez njega se pogledi za fakture ne pišu.
+
 ## 2. Šta mi treba od API-ja (ako ga praviš sutra)
 
 Dovoljno je čitanje. Za svaki skup treba filtriranje po vremenu izmjene i stabilni ID zapisa, da sinhronizacija bude inkrementalna i ponovljiva.

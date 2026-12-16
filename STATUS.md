@@ -82,3 +82,9 @@
 
 ## 16.12.2026 – ciklus 11
 - Modul Kuriri isključen odlukom Miloša (posao već radi Komoran): nema ga u meniju, adresa vraća 404, kontrole ga ne prijavljuju, a fakture kupaca su u planu kao obična potraživanja umjesto otkupa. Prekidač `config/courier.php` → `enabled` (`COURIER_ENABLED`, podrazumijevano isključen). Kod, tabele i podaci nisu brisani. Demo seeder više ne pravi pošiljke.
+
+## 16.12.2026 – ciklus 12
+- PANTHEON: primljeni rezultati 1a–1d. Glavna knjiga i bankovni izvodi u bazi WINGSMEDIA su prazni, pa otvorene stavke ne mogu odatle. Čeka se rezultat `connector/istrazivanje-dokumenti.sql` (2a) i odgovor gdje se vodi knjigovodstvo; tek onda definicije `wf.*` pogleda.
+- Konektor: ispravljeno pamćenje zadnje pozicije (ranije se nije snimalo u PowerShellu 5.1), čitanje do kraja u paketima, zapisi s istim vremenom se ne gube, preklapanje 10 minuta, stanje se pomjera samo uz izričitu potvrdu prijema. Provjereno s lokalnom aplikacijom i zamijenjenim SQL čitanjem; sam SQL još nije isproban na stvarnom serveru.
+- Prijem: faktura koja stigne prije partnera mapira se kad partner stigne (posljednja verzija zapisa).
+- Testovi: 206 (205 prolazi, 1 preskočen).

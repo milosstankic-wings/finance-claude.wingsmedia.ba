@@ -65,6 +65,10 @@ class PackageIngest
                 $new++;
             }
 
+            if ($new > 0) {
+                $this->retryPending($source, $pkg);
+            }
+
             $gap = $package['sequence'] > $source->last_sequence + 1 && $source->last_sequence > 0;
             $source->last_sequence = max($source->last_sequence, $package['sequence']);
             $source->last_package_at = now();
@@ -81,5 +85,27 @@ class PackageIngest
 
             return ['package' => $pkg, 'status' => 'applied', 'new_records' => $new, 'skipped_records' => $skipped];
         });
+    }
+
+    /**
+     * Faktura može stići prije partnera, a otvorena stavka prije fakture. Kad stigne ono što je nedostajalo,
+     * zapisi na čekanju se ponovo mapiraju, i to samo posljednja verzija svakog zapisa.
+     */
+    private function retryPending(ErpSource $source, ErpPackage $package): void
+    {
+        $waitingFor = [
+            'partner' => ['invoice_in', 'invoice_out'],
+            'invoice_in' => ['open_item'],
+            'invoice_out' => ['open_item'],
+        ];
+        foreach ($waitingFor as $arrived => $waiting) {
+            if (! ErpRecord::where('erp_source_id', $source->id)->where('erp_package_id', $package->id)->where('entity', $arrived)->exists()) {
+                continue;
+            }
+            $latest = ErpRecord::where('erp_source_id', $source->id)->whereIn('entity', $waiting)
+                ->selectRaw('MAX(id)')->groupBy('entity', 'source_id');
+            ErpRecord::whereIn('id', $latest)->where('map_status', 'pending')->where('erp_package_id', '!=', $package->id)
+                ->lazyById(200)->each(fn (ErpRecord $record) => $this->mapper->map($source, $record));
+        }
     }
 }

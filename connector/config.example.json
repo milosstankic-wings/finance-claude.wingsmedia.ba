@@ -2,7 +2,8 @@
   "source": "pantheon",
   "api_base": "https://finance-claude.wingsmedia.ba",
   "secret": "<tajna iz: php artisan erp:source>",
-  "batch_size": 2000,
+  "batch_size": 500,
+  "overlap_minutes": 10,
   "sql": {
     "connection_string": "Server=SERVER\\DATALAB;Database=WINGSMEDIA;User Id=wings_finance_ro;Password=<lozinka>;Encrypt=True;TrustServerCertificate=True"
   },

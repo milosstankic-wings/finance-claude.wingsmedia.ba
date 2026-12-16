@@ -10,7 +10,9 @@ Mali PowerShell program koji na Windows računaru u firmi (onom koji vidi `SERVE
 5. Zakazani zadatak (Task Scheduler): svakih 15 minuta, `powershell -ExecutionPolicy Bypass -File C:\wings\connector\pantheon-connector.ps1`, pod nalogom koji ima pravo čitanja; folder `C:\wings\connector` dostupan samo tom nalogu i administratoru.
 
 ## Kako radi
-- Po entitetu čita zapise s `modified_at` većim od zadnjeg zapamćenog (`state.json`), najviše `batch_size` odjednom.
+- Po entitetu čita zapise od zadnjeg zapamćenog `modified_at` (`state.json`), u paketima od `batch_size`, dok ne stigne do kraja. Stanje se snima poslije svakog paketa, pa poslije prekida nastavlja gdje je stao.
+- Svako čitanje počinje `overlap_minutes` unazad, da se ne preskoči dokument koji se upravo tada snimao. Već poznate zapise aplikacija odbacuje.
+- Pogled ne smije vraćati `modified_at` = NULL: takav zapis se nikad ne bi poslao.
 - Prazna (NULL) polja se izostavljaju: aplikacija nepoznato ne tumači kao nulu.
 - Paket dobija rastući `sequence` i jedinstveni `package_id`; potpis je HMAC-SHA256 nad `timestamp + nonce + tijelo`. Ponovljeno slanje istog paketa ne pravi duplikate.
 - Ako nema pouzdane oznake promjene u nekom pogledu, aplikacija periodično poredi kontrolne zbirove (faza 1b).

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Wings Finance: PANTHEON konektor. Čita odobrene SQL poglede (shema wf) samo za čitanje i šalje potpisane
   inkrementalne pakete na Wings Finance API. Radi kao zakazani zadatak na Windows računaru u lokalnoj mreži.
@@ -16,7 +16,18 @@ param(
 $ErrorActionPreference = 'Stop'
 $cfg = Get-Content -Raw -Encoding UTF8 $ConfigPath | ConvertFrom-Json
 $statePath = Join-Path $PSScriptRoot 'state.json'
-$state = if (Test-Path $statePath) { Get-Content -Raw -Encoding UTF8 $statePath | ConvertFrom-Json } else { [pscustomobject]@{ sequence = 0; watermarks = @{} } }
+# Stanje je običan rječnik: Add-Member nad hashtable se u PowerShellu 5.1 ne snimi u JSON.
+$state = @{ sequence = 0; watermarks = @{} }
+if (Test-Path $statePath) {
+    $saved = Get-Content -Raw -Encoding UTF8 $statePath | ConvertFrom-Json
+    $state.sequence = [int]$saved.sequence
+    foreach ($p in $saved.watermarks.PSObject.Properties) { $state.watermarks[$p.Name] = [string]$p.Value }
+}
+$batchSize = if ($cfg.batch_size) { [int]$cfg.batch_size } else { 500 }
+$overlap = if ($null -ne $cfg.overlap_minutes) { [int]$cfg.overlap_minutes } else { 10 }
+$dateFormat = 'yyyy-MM-ddTHH:mm:ss.fff'
+$inv = [Globalization.CultureInfo]::InvariantCulture
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $logPath = Join-Path $PSScriptRoot 'connector.log'
 
 function Write-Log([string]$msg) {
@@ -32,7 +43,10 @@ function Get-Rows([string]$sql, [hashtable]$params) {
         $cmd = $conn.CreateCommand()
         $cmd.CommandText = $sql
         $cmd.CommandTimeout = 120
-        foreach ($k in $params.Keys) { [void]$cmd.Parameters.AddWithValue($k, $params[$k]) }
+        foreach ($k in $params.Keys) {
+            if ($params[$k] -is [datetime]) { $cmd.Parameters.Add($k, [Data.SqlDbType]::DateTime2).Value = $params[$k] }
+            else { $cmd.Parameters.Add($k, [Data.SqlDbType]::NVarChar, 200).Value = [string]$params[$k] }
+        }
         $reader = $cmd.ExecuteReader()
         $rows = @()
         while ($reader.Read()) {
@@ -40,7 +54,7 @@ function Get-Rows([string]$sql, [hashtable]$params) {
             for ($i = 0; $i -lt $reader.FieldCount; $i++) {
                 $v = $reader.GetValue($i)
                 if ($v -is [System.DBNull]) { continue }   # nepoznato se izostavlja, ne šalje se nula
-                if ($v -is [datetime]) { $v = $v.ToString('yyyy-MM-ddTHH:mm:ss') }
+                if ($v -is [datetime]) { $v = $v.ToString($dateFormat, $inv) }
                 if ($v -is [byte[]]) { $v = '0x' + [BitConverter]::ToString($v).Replace('-', '') }
                 if ($v -is [decimal] -or $v -is [double]) { $v = ([decimal]$v).ToString([Globalization.CultureInfo]::InvariantCulture) }
                 $row[$reader.GetName($i)] = $v
@@ -51,54 +65,78 @@ function Get-Rows([string]$sql, [hashtable]$params) {
     } finally { $conn.Close() }
 }
 
-$records = @()
-$newWatermarks = @{}
-foreach ($ent in $cfg.entities) {
-    $wm = $state.watermarks.($ent.name)
-    if (-not $wm) { $wm = '1900-01-01T00:00:00' }
-    $sql = "SELECT TOP ($($cfg.batch_size)) * FROM $($ent.view) WHERE $($ent.modified_column) > @wm ORDER BY $($ent.modified_column)"
-    $rows = Get-Rows $sql @{ '@wm' = [datetime]$wm }
-    Write-Log "$($ent.name): $($rows.Count) promijenjenih zapisa od $wm"
-    foreach ($r in $rows) {
-        $payload = [ordered]@{}
-        foreach ($p in $r.PSObject.Properties) {
-            if ($p.Name -in @($ent.id_column, $ent.modified_column, $ent.version_column)) { continue }
-            $payload[$p.Name] = $p.Value
-        }
-        $rec = [ordered]@{
-            entity      = $ent.name
-            source_id   = [string]$r.($ent.id_column)
-            modified_at = $r.($ent.modified_column)
-            payload     = $payload
-        }
-        if ($ent.version_column -and $r.($ent.version_column)) { $rec['source_version'] = [string]$r.($ent.version_column) }
-        $records += [pscustomobject]$rec
-        $newWatermarks[$ent.name] = $r.($ent.modified_column)
+function Save-State {
+    # Prvo u pomoćni fajl, da prekid usred pisanja ne ostavi pokvareno stanje.
+    $tmp = "$statePath.tmp"
+    $state | ConvertTo-Json -Depth 5 | Out-File $tmp -Encoding UTF8
+    Move-Item -Path $tmp -Destination $statePath -Force
+}
+
+function Send-Package($records) {
+    $sequence = [int]$state.sequence + 1
+    $package = [ordered]@{
+        source       = $cfg.source
+        package_id   = ('{0:yyyyMMddTHHmmssZ}-{1:D6}' -f (Get-Date).ToUniversalTime(), $sequence)
+        sequence     = $sequence
+        generated_at = (Get-Date).ToString('o')
+        records      = @($records)
     }
+    $body = $package | ConvertTo-Json -Depth 8 -Compress
+    if ($DryRun) {
+        $body | Out-File (Join-Path $PSScriptRoot 'last-package.json') -Encoding UTF8
+        Write-Log "DryRun: paket sa $(@($records).Count) zapisa nije poslat."
+        return
+    }
+    $ts = (Get-Date).ToUniversalTime().ToString('o')
+    $nonce = [guid]::NewGuid().ToString('N')
+    $hmac = New-Object System.Security.Cryptography.HMACSHA256 (, [Text.Encoding]::UTF8.GetBytes($cfg.secret))
+    $sig = ([BitConverter]::ToString($hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes("$ts`n$nonce`n$body")))).Replace('-', '').ToLower()
+    $resp = Invoke-RestMethod -Method Post -Uri "$($cfg.api_base)/api/v1/erp/$($cfg.source)/packages" -ContentType 'application/json; charset=utf-8' `
+        -Headers @{ 'X-Wings-Signature' = $sig; 'X-Wings-Nonce' = $nonce; 'X-Wings-Timestamp' = $ts } -Body ([Text.Encoding]::UTF8.GetBytes($body))
+    # Samo izričita potvrda prijema pomjera stanje; stranica održavanja ili greška hostinga s kodom 200 nije prijem.
+    if ($resp.status -notin @('applied', 'duplicate')) { throw 'Server nije potvrdio prijem paketa. Stanje nije pomjereno, isti zapisi idu ponovo u sljedećem pokretanju.' }
+    Write-Log "Poslato: $($resp.status), novih $($resp.new_records), poznatih $($resp.skipped_records)"
+    $state.sequence = $sequence
 }
 
-if ($records.Count -eq 0) { Write-Log 'Nema promjena.'; exit 0 }
-
-$sequence = [int]$state.sequence + 1
-$package = [ordered]@{
-    source       = $cfg.source
-    package_id   = ('{0:yyyyMMddTHHmmssZ}-{1:D6}' -f (Get-Date).ToUniversalTime(), $sequence)
-    sequence     = $sequence
-    generated_at = (Get-Date).ToString('o')
-    records      = $records
+foreach ($ent in $cfg.entities) {
+    # Počinje malo unazad: dokument koji se snimao dok je trajalo prošlo čitanje ne smije se preskočiti.
+    $wm = [datetime]'1900-01-01'
+    if ($state.watermarks[$ent.name]) { $wm = [datetime]::Parse($state.watermarks[$ent.name], $inv).AddMinutes(-$overlap) }
+    $lastId = ''
+    $total = 0
+    $mod = "CAST($($ent.modified_column) AS datetime2(3))"
+    $id = "CAST($($ent.id_column) AS nvarchar(200))"
+    while ($true) {
+        # Redoslijed po vremenu pa po ID-u: više zapisa s istim vremenom se ne gubi na granici paketa.
+        $sql = "SELECT TOP ($batchSize) * FROM $($ent.view) WHERE $mod > @wm OR ($mod = @wm AND $id > @id) ORDER BY $mod, $id"
+        $rows = @(Get-Rows $sql @{ '@wm' = $wm; '@id' = $lastId } | Where-Object { $null -ne $_ })
+        if ($rows.Count -eq 0) { break }
+        $records = @()
+        foreach ($r in $rows) {
+            $payload = [ordered]@{}
+            foreach ($p in $r.PSObject.Properties) {
+                if ($p.Name -in @($ent.id_column, $ent.modified_column, $ent.version_column)) { continue }
+                $payload[$p.Name] = $p.Value
+            }
+            $rec = [ordered]@{
+                entity      = $ent.name
+                source_id   = [string]$r.($ent.id_column)
+                modified_at = $r.($ent.modified_column)
+                payload     = $payload
+            }
+            if ($ent.version_column -and $r.($ent.version_column)) { $rec['source_version'] = [string]$r.($ent.version_column) }
+            $records += [pscustomobject]$rec
+        }
+        Send-Package $records
+        $total += $rows.Count
+        if ($DryRun) { break }
+        $last = $rows[$rows.Count - 1]
+        $wm = [datetime]::Parse($last.($ent.modified_column), $inv)
+        $lastId = [string]$last.($ent.id_column)
+        $state.watermarks[$ent.name] = $wm.ToString($dateFormat, $inv)
+        Save-State # poslije svakog paketa: prekid veze nastavlja odavde
+        if ($rows.Count -lt $batchSize) { break }
+    }
+    Write-Log "$($ent.name): pročitano $total zapisa"
 }
-$body = $package | ConvertTo-Json -Depth 8 -Compress
-$ts = (Get-Date).ToUniversalTime().ToString('o')
-$nonce = [guid]::NewGuid().ToString('N')
-$hmac = New-Object System.Security.Cryptography.HMACSHA256 ([Text.Encoding]::UTF8.GetBytes($cfg.secret))
-$sig = ([BitConverter]::ToString($hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes("$ts`n$nonce`n$body")))).Replace('-', '').ToLower()
-
-if ($DryRun) { Write-Log "DryRun: paket $($package.package_id) sa $($records.Count) zapisa nije poslat."; $body | Out-File (Join-Path $PSScriptRoot 'last-package.json') -Encoding UTF8; exit 0 }
-
-$resp = Invoke-RestMethod -Method Post -Uri "$($cfg.api_base)/api/v1/erp/$($cfg.source)/packages" -ContentType 'application/json; charset=utf-8' `
-    -Headers @{ 'X-Wings-Signature' = $sig; 'X-Wings-Nonce' = $nonce; 'X-Wings-Timestamp' = $ts } -Body ([Text.Encoding]::UTF8.GetBytes($body))
-Write-Log "Poslato: $($resp.status), novih $($resp.new_records), poznatih $($resp.skipped_records)"
-
-$state.sequence = $sequence
-foreach ($k in $newWatermarks.Keys) { $state.watermarks | Add-Member -NotePropertyName $k -NotePropertyValue $newWatermarks[$k] -Force }
-$state | ConvertTo-Json -Depth 5 | Out-File $statePath -Encoding UTF8

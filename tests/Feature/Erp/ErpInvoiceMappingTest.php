@@ -101,4 +101,18 @@ class ErpInvoiceMappingTest extends TestCase
         $this->assertSame(0, Invoice::count());
         $this->assertDatabaseHas('erp_records', ['source_id' => 'UL-9', 'map_status' => 'pending']);
     }
+
+    public function test_pending_invoice_is_mapped_when_partner_arrives_later(): void
+    {
+        $invoice = fn (string $gross) => ['entity' => 'invoice_in', 'source_id' => 'UL-9', 'payload' => ['number' => 'X-1', 'partner_source_id' => '999', 'issue_date' => '2026-12-01', 'gross_amount' => $gross]];
+        $this->ingest([$invoice('10.00')]);
+        $this->ingest([$invoice('12.00')], 2); // ispravljena u ERP-u dok je čekala: važi posljednja verzija
+        $this->assertSame(0, Invoice::count());
+
+        $this->ingest([['entity' => 'partner', 'source_id' => '999', 'payload' => ['name' => 'Novi dobavljač d.o.o.', 'is_supplier' => 1]]], 3);
+
+        $this->assertSame(1, Invoice::count());
+        $this->assertSame('12.0000', Invoice::first()->gross_amount);
+        $this->assertSame(0, ErpDiscrepancy::count());
+    }
 }
