@@ -44,6 +44,10 @@ final class Permissions
     public const INVENTORY_VIEW = 'inventory.view';
 
     public const INVENTORY_EDIT = 'inventory.edit'; // uvoz, potvrda mapiranja, lokacije
+
+    public const COURIER_VIEW = 'courier.view'; // pošiljke, obračuni kurira
+
+    public const COURIER_EDIT = 'courier.edit'; // uvoz obračuna, ručno vezivanje
     public const MARKETING_VIEW = 'marketing.view';
 
     // Knjigovodstvo i kontrole
@@ -86,15 +90,15 @@ final class Permissions
             self::ROLE_ADMINISTRACIJA => [
                 self::DOCUMENTS_VIEW, self::DOCUMENTS_UPLOAD, self::INVOICES_VIEW, self::INVOICES_ENTER, self::INVOICES_VERIFY,
                 self::PAYMENTS_PREPARE, self::BANK_VIEW, self::BANK_IMPORT, self::BANK_RECONCILE, self::PLAN_VIEW,
-                self::RECEIVABLES_VIEW_ALL, self::PURCHASING_VIEW, self::CONTROLS_VIEW, self::INVENTORY_VIEW, self::INVENTORY_EDIT,
+                self::RECEIVABLES_VIEW_ALL, self::PURCHASING_VIEW, self::CONTROLS_VIEW, self::INVENTORY_VIEW, self::INVENTORY_EDIT, self::COURIER_VIEW, self::COURIER_EDIT,
             ],
             self::ROLE_KNJIGOVODJA => [
                 self::DOCUMENTS_VIEW, self::INVOICES_VIEW, self::BANK_VIEW, self::BANK_RECONCILE, self::CREDIT_VIEW,
                 self::ERP_RECONCILE, self::PERIOD_LOCK, self::CONTROLS_VIEW, self::TAX_VIEW, self::TAX_CONFIRM, self::RECEIVABLES_VIEW_ALL,
-                self::PAYROLL_VIEW, self::EXPORT_SENSITIVE, self::AUDIT_VIEW,
+                self::PAYROLL_VIEW, self::EXPORT_SENSITIVE, self::AUDIT_VIEW, self::COURIER_VIEW,
             ],
             self::ROLE_VELEPRODAJA => [
-                self::RECEIVABLES_VIEW_ASSIGNED, self::RECEIVABLES_PROMISES,
+                self::RECEIVABLES_VIEW_ASSIGNED, self::RECEIVABLES_PROMISES, self::COURIER_VIEW,
             ],
             self::ROLE_NABAVKA => [
                 self::PURCHASING_VIEW, self::PURCHASING_EDIT, self::INVENTORY_VIEW, self::INVENTORY_EDIT, self::DOCUMENTS_VIEW,

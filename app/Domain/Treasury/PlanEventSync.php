@@ -31,6 +31,8 @@ class PlanEventSync
     public function sync(Organization $organization, Carbon $today): array
     {
         $orders = app(\App\Domain\Purchasing\OrderPlanSync::class)->sync($organization, $today);
+        $courier = app(\App\Domain\Courier\CourierPlanSync::class)->sync($organization, $today);
+        $viaCourier = array_flip($courier['via_courier']);
         $today = $today->copy()->startOfDay();
         $stats = ['created' => 0, 'updated' => 0, 'realized' => 0, 'cancelled' => 0];
 
@@ -66,6 +68,16 @@ class PlanEventSync
                 continue;
             }
 
+            if (isset($viaCourier[$invoice->id])) {
+                // Kupac plaća kuriru: priliv je u planu kao otkup pošiljke, ne i kao faktura (codex 4: ne četiri priliva).
+                if ($existing && ! in_array($existing->status, ['cancelled', 'realized'], true)) {
+                    $existing->update(['status' => 'cancelled', 'note' => 'U planu kao otkup preko kurira']);
+                    $stats['cancelled']++;
+                }
+
+                continue;
+            }
+
             if ($existing && $existing->status === 'realized' && $existing->realized_transaction_id !== null) {
                 // Ručno ili bankom označeno kao realizovano: ne vraćamo u plan.
                 continue;
@@ -92,6 +104,7 @@ class PlanEventSync
         }
 
         $stats['orders'] = $orders;
+        $stats['courier'] = $courier;
 
         return $stats;
     }

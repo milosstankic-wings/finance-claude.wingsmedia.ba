@@ -35,7 +35,8 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 - ✅ PANTHEON: mapiranje ulaznih i izlaznih faktura i otvorenih stavki iz `wf.*` pogleda (nova faktura ulazi, postojeća se povezuje, razlika ostaje na Kontrolama); kolone pogleda su ugovor u docs/PANTHEON.md §3
 - ✅ Nabavka: ekran Nabavka sa simulatorom proforme (roba, popust, kurs, avans i ostatak, prevoz, carina, špedicija, uvozni PDV s povratom, kursni rizik, kamata, MOQ i pakovanje, sezona, budžet) i četiri varijante s najnižim saldom, datumom, potrebnim kreditom i količinom koja staje u budžet; sačuvane simulacije; narudžba iz varijante; nefakturisane narudžbe u planu kao vjerovatan odliv po rasporedu novca; vezivanje faktura i prijema umanjuje plan
 - ✅ Zalihe: uvoz iz fajla (CSV/XLSX, Komoran/Sync/webshop) idempotentan po hashu fajla i reda; spoljne šifre se mapiraju na artikal uz potvrdu (prijedlog po SKU/EAN, nikad tiho); serije po prijemu s preostalom količinom (FIFO procjena označena, transfer ne podmlađuje); stanje po lokaciji, starost 0–30…>730 po brendu, vrijednost po nabavnoj, mrtva zaliha, nestašice s procjenom izgubljene prodaje, dana pokrivenosti; profil „stanje na dan“ knjiži razliku kao usklađenje; kontrole
-- ⬜ X Express obračuni; rezervisano/u dolasku/avansirano iz narudžbi po stavkama (čeka primjere izvoza iz Komorana i webshopova)
+- ✅ Kuriri (X Express): uvoz pošiljki i obračuna, pošiljka se veže za izlaznu fakturu (broj, narudžba ili kupac + iznos), otkup po obračunu zatvara fakturu kupca kao dokumentovanu gotovinu, neto obračuna je potraživanje od kurira koje uplata zatvara; isporučeno a nedoznačeno, neslaganja (otkup, neto, provizija), plan: otkup umjesto fakture do obračuna; kontrole
+- ⬜ Rezervisano/u dolasku/avansirano iz narudžbi po stavkama (čeka primjere izvoza iz Komorana i webshopova); X Express API kad bude dostupan
 ## Faza 3 – profitabilnost
 ## Faza 4 – Brain, AI, MCP
 

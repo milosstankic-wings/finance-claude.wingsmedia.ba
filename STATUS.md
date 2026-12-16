@@ -52,3 +52,12 @@
 - Kontrole: `inventory_unmapped`, `inventory_dead_stock`, `inventory_negative`.
 - Testovi: 183 (182 prolazi, 1 preskočen). Fixture `tests/Fixtures/inventory/komoran_kretanja.csv` je sintetička.
 - Čeka: primjer izvoza iz Komorana/Synca i spisak webshopova (da se sinonimi kolona i vrste dokumenata usklade sa stvarnim fajlovima).
+
+## 16.12.2026 – ciklus 8
+- Kuriri (`/kuriri`, prava `courier.view` za direktora, administraciju, knjigovođu i veleprodaju; `courier.edit` za direktora i administraciju): tabele `courier_imports`, `courier_shipments` (pošiljka, referenca, primalac, otkup, status, datumi, obračun, naplaćeno, provizija, neslaganje), `courier_settlements` (obračun: naplaćeno, provizija, neto, neto iz dokumenta, potraživanje od kurira, uplata).
+- `CourierService`: uvoz pošiljki (portal kurira ili webshop; ponovni uvoz ažurira status i datume, isti fajl je duplikat) i obračuna (broj i datum iz forme, neto iz dokumenta kao provjera). Pošiljka se veže za izlaznu fakturu po broju fakture, broju narudžbe ili kupcu + otvoreni iznos; inače čeka ručno vezivanje ili „bez fakture“. Otkup po obračunu zatvara fakturu kupca kao dokumentovanu gotovinu (dokaz: obračun i pošiljka), najviše do otvorenog iznosa, višak se bilježi kao neslaganje. Neto obračuna postaje izlazna faktura prema partneru X Express (dospijeće + 3 dana); uplata kurira (promet u korist, isti iznos, ime kurira ili broj obračuna u opisu) je zatvara.
+- Neslaganja: otkup po pošiljci ≠ po obračunu, vraćena pošiljka s naplatom, neto iz dokumenta ≠ po stavkama, provizija iznad prosjeka × 1,5 (tek kad ima bar 10 obračunatih pošiljki; prije toga prosjek je „nepoznat“, ne nula).
+- Plan: `CourierPlanSync` (iz `PlanEventSync`): pošiljka s otkupom bez obračuna je priliv vrste `courier` (isporučena: očekivano, poslata: procjena i vjerovatno) na datum isporuke + 7 + 3 dana; faktura kupca vezana za pošiljku ne ide u plan posebno (ne četiri priliva); po obračunu događaj pošiljke se gasi, a potraživanje od kurira ide redovnom sinhronizacijom.
+- Kontrole: `courier_unremitted` (isporučeno prije više od 14 dana bez obračuna), `courier_unpaid`, `courier_discrepancy`, `courier_unmatched`.
+- Testovi: 188 (187 prolazi, 1 preskočen). Fixture u `tests/Fixtures/courier/` je sintetička.
+- Čeka: stvarni izvoz pošiljki i obračun iz X Expressa (sinonimi kolona i statusi se usklađuju na njima); pristup X Express API-ju ako postoji.
