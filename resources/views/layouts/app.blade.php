@@ -24,6 +24,7 @@
         ['taxes.index', 'Porezi', \App\Domain\Access\Permissions::TAX_VIEW],
         ['controls.index', 'Kontrole', \App\Domain\Access\Permissions::CONTROLS_VIEW],
         ['settings.index', 'Postavke', null],
+        ['help.index', 'Uputstvo', null],
     ];
 @endphp
 <div class="shell">

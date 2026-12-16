@@ -24,7 +24,7 @@ return [
 
     // Ključne riječi za klasifikaciju transakcija po opisu (mala slova, bez dijakritike).
     'classification_keywords' => [
-        'loan_drawdown' => ['isplata kredita', 'plasman kredita', 'pustanje kredita', 'povlacenje kredita', 'koristenje kredita', 'odobreni kredit'],
+        'loan_drawdown' => ['isplata kredita', 'isplata transe kredita', 'plasman kredita', 'pustanje kredita', 'povlacenje kredita', 'koristenje kredita', 'odobreni kredit'],
         'loan_principal' => ['otplata kredita', 'glavnic', 'rata kredita', 'anuitet', 'uplata na osnovni konto za kredit', 'otplata glavnice'],
         'interest' => ['kamat'],
         'fee' => ['naknad', 'provizij', 'troskov', 'trosak', 'odrzavanje racuna', 'clanarina'],

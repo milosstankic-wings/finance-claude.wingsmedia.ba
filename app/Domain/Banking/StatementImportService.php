@@ -74,6 +74,32 @@ class StatementImportService
         return $this->stage($draft, $account, $stored, $user, $source);
     }
 
+    /**
+     * Fajlovi po datumu i broju izvoda, jer kontrole porede svaki izvod s prethodnim, a nazivi fajlova nisu po redu.
+     * Fajl koji se ne može pročitati ide na kraj; grešku prijavi sam uvoz.
+     *
+     * @param  array<array-key, string>  $paths  putanja po ključu
+     * @param  array<array-key, string>  $names  izvorni naziv po istom ključu
+     * @return list<array-key> ključevi redom za uvoz
+     */
+    public function importOrder(array $paths, array $names = []): array
+    {
+        $order = [];
+        foreach ($paths as $key => $path) {
+            $name = $names[$key] ?? basename($path);
+            try {
+                $text = str_ends_with(strtolower($name), '.pdf') ? $this->pdfText->extract($path)->text : '';
+                $draft = $text === '' ? null : $this->parsers->find($text, ['filename' => $name])?->parse($text, ['filename' => $name]);
+            } catch (\Throwable) {
+                $draft = null;
+            }
+            $order[$key] = [$draft?->statementDate ?? '9999', (int) $draft?->statementNumber, $name];
+        }
+        asort($order);
+
+        return array_keys($order);
+    }
+
     /** Upis nacrta u staging, kontrole i (ako sve prođe) prihvatanje. Javno radi testova i uvoza iz drugih izvora. */
     public function stage(StatementDraft $draft, BankAccount $account, ?StoredFile $stored, ?User $user, string $source = 'upload'): Statement
     {
@@ -134,6 +160,8 @@ class StatementImportService
                 'closing_balance' => $draft->closingBalance,
                 'total_debit' => $draft->totalDebit,
                 'total_credit' => $draft->totalCredit,
+                'credit_limit' => $draft->meta['credit_limit'] ?? null,
+                'credit_drawn' => $draft->meta['credit_drawn'] ?? null,
                 'parser' => $draft->parser,
                 'source' => $source,
                 'status' => 'staged',
@@ -221,7 +249,9 @@ class StatementImportService
         $query = BankAccount::query()->where('is_active', true);
         $candidates = collect();
         if ($draft->accountNumber !== null) {
-            $candidates = (clone $query)->where('account_number', $draft->accountNumber)->get();
+            // isti račun se piše s crticama i bez njih
+            $plain = fn (?string $n) => strtoupper(preg_replace('/[^0-9A-Z]/i', '', (string) $n));
+            $candidates = (clone $query)->get()->filter(fn (BankAccount $a) => $plain($a->account_number) === $plain($draft->accountNumber));
         }
         if ($candidates->isEmpty() && $draft->normalizedIban() !== null) {
             $iban = $draft->normalizedIban();

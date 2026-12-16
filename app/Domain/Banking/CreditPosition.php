@@ -33,6 +33,12 @@ class CreditPosition
             $drawnSeparately = Money::max($drawnSeparately, $facility->drawn_amount ?? '0');
         }
 
+        // Izvod je noviji i tačniji od ručno upisanog limita i povučenog iznosa.
+        $statement = $lastStatementDate === null ? null : Statement::where('bank_account_id', $account->id)->where('status', 'accepted')
+            ->whereDate('statement_date', $lastStatementDate)->whereNotNull('closing_balance')->orderByDesc('id')->first();
+        $limit = $statement?->credit_limit ?? $limit;
+        $drawnSeparately = $statement?->credit_drawn ?? $drawnSeparately;
+
         $reservations = Money::add(...$account->cardReservations()
             ->whereNull('settled_transaction_id')
             ->whereDate('reserved_on', '<=', $asOf)

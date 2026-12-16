@@ -91,6 +91,21 @@
             @endforeach
             </tbody>
         </table></div>
+        <details style="margin-top:1rem" @if ($errors->hasAny(['new_name', 'new_email', 'new_role', 'new_password'])) open @endif>
+            <summary>Dodaj korisnika</summary>
+            <form method="POST" action="{{ route('settings.users.store') }}" style="margin-top:.75rem;max-width:420px">@csrf
+                <div class="field"><label for="new_name">Ime i prezime</label><input id="new_name" type="text" name="new_name" value="{{ old('new_name') }}" required></div>
+                <div class="field"><label for="new_email">Mejl za prijavu</label><input id="new_email" type="email" name="new_email" value="{{ old('new_email') }}" autocomplete="off" required></div>
+                <div class="field"><label for="new_role">Uloga</label><select id="new_role" name="new_role" required>
+                    @foreach (['administracija' => 'Administracija (izvodi, računi, uparivanje)', 'knjigovodja' => 'Knjigovođa', 'veleprodaja' => 'Veleprodaja (svoji kupci)', 'nabavka' => 'Nabavka i skladište', 'marketing' => 'Marketing', 'tehnicki_admin' => 'Tehnički administrator', 'direktor' => 'Direktor (vidi i mijenja sve)'] as $r => $l)
+                        <option value="{{ $r }}" @selected(old('new_role', 'administracija') === $r)>{{ $l }}</option>
+                    @endforeach
+                </select></div>
+                <div class="field"><label for="new_password">Početna lozinka (najmanje 12 znakova)</label><input id="new_password" type="password" name="new_password" autocomplete="new-password" minlength="12" required></div>
+                <div class="field"><label for="new_password_confirmation">Ponovi lozinku</label><input id="new_password_confirmation" type="password" name="new_password_confirmation" autocomplete="new-password" required></div>
+                <button class="btn primary" type="submit">Otvori nalog</button>
+            </form>
+        </details>
     </section>
     @endcan
 @endsection

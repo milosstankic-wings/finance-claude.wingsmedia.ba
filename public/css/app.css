@@ -114,6 +114,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #a9c4f0; outline-
 .preview { background: #2b2f36; border-radius: var(--radius); min-height: 320px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .preview img, .preview iframe { max-width: 100%; max-height: 80vh; border: 0; width: 100%; height: 80vh; background: #fff; }
 
+.help-list { margin: 0; padding-left: 1.2rem; } .help-list li { margin-bottom: .4rem; }
+
 /* Prijava */
 .auth { max-width: 420px; margin: 8vh auto; }
 .auth .logo { text-align: center; margin-bottom: 1rem; font-size: 1.4rem; font-weight: 700; }

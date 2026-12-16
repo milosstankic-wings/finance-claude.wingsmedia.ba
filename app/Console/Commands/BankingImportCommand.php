@@ -50,7 +50,8 @@ class BankingImportCommand extends Command
 
         $summary = ['accepted' => 0, 'needs_review' => 0, 'duplicate' => 0, 'error' => 0];
         $orgIds = [];
-        foreach ($files as $file) {
+        foreach ($service->importOrder($files) as $key) {
+            $file = $files[$key];
             try {
                 $statement = $service->import($file, $hint, $user, 'upload');
                 $outcome = $statement->import_outcome ?? $statement->status;

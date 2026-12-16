@@ -35,6 +35,8 @@ class Statement extends Model
             'closing_balance' => 'decimal:4',
             'total_debit' => 'decimal:4',
             'total_credit' => 'decimal:4',
+            'credit_limit' => 'decimal:4',
+            'credit_drawn' => 'decimal:4',
         ];
     }
 

@@ -10,6 +10,8 @@ use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SettingsController extends Controller
@@ -37,6 +39,26 @@ class SettingsController extends Controller
             'history' => Setting::with('creator')->where(fn ($q) => $q->where('organization_id', $orgId)->orWhereNull('organization_id'))->orderByDesc('valid_from')->limit(30)->get(),
             'users' => $user->can(Permissions::USERS_MANAGE) ? User::with('roles')->orderBy('name')->get() : collect(),
         ]);
+    }
+
+    /** Novi nalog za zaposlenog. Direktor zada početnu lozinku, a korisnik je promijeni poslije prve prijave. */
+    public function storeUser(Request $request, Audit $audit): RedirectResponse
+    {
+        abort_unless($request->user()->can(Permissions::USERS_MANAGE), 403);
+        $data = $request->validate([
+            'new_name' => 'required|string|max:255', 'new_email' => 'required|email|max:255|unique:users,email',
+            'new_role' => ['required', Rule::in(array_keys(Permissions::roles()))], 'new_password' => 'required|string|min:12|confirmed',
+        ], ['new_email.unique' => 'Nalog s tim mejlom već postoji.', 'new_password.min' => 'Lozinka mora imati najmanje 12 znakova.', 'new_password.confirmed' => 'Ponovljena lozinka se razlikuje.']);
+        $user = DB::transaction(function () use ($data, $request, $audit) {
+            $user = User::create(['name' => $data['new_name'], 'email' => mb_strtolower($data['new_email']), 'password' => $data['new_password'],
+                'organization_id' => $request->user()->organization_id, 'is_active' => true]);
+            $user->syncRoles([$data['new_role']]);
+            $audit->record('user.created', $user, null, ['role' => $data['new_role']]);
+
+            return $user;
+        });
+
+        return back()->with('status', "Nalog za {$user->name} je otvoren. Lozinku neka promijeni u Postavkama i uključi MFA.");
     }
 
     public function update(Request $request, Settings $settings, Audit $audit): RedirectResponse

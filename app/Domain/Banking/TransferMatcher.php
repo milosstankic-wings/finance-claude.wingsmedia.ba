@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\DB;
  */
 class TransferMatcher
 {
+    public function __construct(private readonly OwnMovement $ownMovement = new OwnMovement()) {}
+
     /** @return array{internal_transfers:int, fx_conversions:int} */
     public function match(int $organizationId, ?string $from = null, ?string $to = null): array
     {
@@ -50,6 +52,7 @@ class TransferMatcher
             $candidate = $ins->first(function (Transaction $in) use ($out, $used, $days) {
                 return ! isset($used[$in->id])
                     && $in->bank_account_id !== $out->bank_account_id
+                    && $this->ownMovement->possible($out) && $this->ownMovement->possible($in)
                     && $in->currency === $out->currency
                     && Money::cmp($in->amount, Money::abs($out->amount)) === 0
                     && abs($in->booked_on->diffInDays($out->booked_on, false)) <= $days;
@@ -90,6 +93,9 @@ class TransferMatcher
             if (str_contains($desc, $kw)) {
                 return true;
             }
+        }
+        if (! $this->ownMovement->possible($out) || ! $this->ownMovement->possible($in)) {
+            return false; // isti iznos kod kupca i dobavljača je slučajnost, ne konverzija
         }
         // bez opisa: iznosi u skladu s fiksnim kursom (EUR)
         $tolerance = (string) config('banking.fx_conversion_tolerance_pct', '1.5');

@@ -1,0 +1,37 @@
+        NLB Banka a.d.
+                                                                                                             Strana: 1 od  2
+                                               Izvjestaj o promjenama na racunu
+                                                                                                          Izvod:   9
+                                                       na dan:  14.01.2026
+       Racun:   562-004-00000011-18      PRIMJER DOO BRCKO
+                                                                                           Dozvoljeno prekoracenje: 50000
+                                        Duguje           Potrazuje Refer. broj        Svrha doznake
+        Racun
+        Naziv racuna
+                                                                  Podaci za uplate javnih prihoda
+        562-000-00000000-00
+                                           0.00           1,928.00 3040000001/0       Polog pazara - CDS uredjaj
+       12.01.26   NLB RB-OPSTI NALOG-Automatska obrada podataka
+        562-000-00000000-00                                       3040000002/0        Term ID  XX000001 AUTH.CODE  4AM4EJ
+                                           0.00             100.00
+                                                                                      100.00 BAM Primjer doo Brcko
+       11.01.26   NLB RB-OPSTI NALOG-IT infrastruktura
+                                                                                      Kartica 400000??????0001 VREME  20260111224759
+              Prethodno stanje     Ukupno duguje    Ukupno potrazuje                                         Stanje racuna
+                                                                                                                    1
+               14.01.26 20:26:43 - Intrep007c - OBRADA - 403                 RB
+
+        NLB Banka a.d.
+                                                                                                             Strana: 2 od  2
+                                               Izvjestaj o promjenama na racunu
+       Racun:   562-004-00000011-18      PRIMJER DOO BRCKO
+                                        Duguje           Potrazuje Refer. broj        Svrha doznake
+        Racun
+        Naziv racuna
+        562-000-00000000-00                4.00               0.00 3040000003/0       Term ID  XX000001 AUTH.CODE  4AM4EJ
+       11.01.26   NLB RB-OPSTI NALOG-IT infrastruktura                                100.00 BAM Primjer doo Brcko
+        338-600-00000000-19                0.00             306.00 5622630000000182   1413,1401
+       14.01.26   KUPAC JEDAN ULICA 2 ODZAK
+              Prethodno stanje     Ukupno duguje    Ukupno potrazuje                                         Stanje racuna
+                     1,000.00                4.00           2,334.00                                              3,330.00
+        NAPOMENA:

@@ -4,7 +4,7 @@ namespace App\Domain\Banking\Pdf;
 
 /**
  * Vlastiti minimalni ekstraktor teksta za jednostavne PDF-ove (npr. NLB izvodi koje generiše Oracle AS-PDF):
- * nekomprimovani ili FlateDecode tokovi sadržaja, tekst kroz Td/TD/Tm + Tj/TJ, fontovi sa WinAnsiEncoding.
+ * nekomprimovani, ASCII85 ili FlateDecode tokovi sadržaja, i RC4 zaštita bez lozinke za otvaranje (NLB KM izvod), tekst kroz Td/TD/Tm + Tj/TJ, fontovi sa WinAnsiEncoding.
  *
  * Potvrđeno na primjerima NLB izvoda (AS-PDF 0.3.0): svaki tekst je u svom BT…ET bloku sa apsolutnom
  * pozicijom „x y Td (tekst) Tj“. smalot/pdfparser te fajlove ne čita (prazan objekat „6 0 obj / endobj“),
@@ -27,6 +27,17 @@ final class SimplePdfTextExtractor
         $objects = $this->parseObjects($raw);
         if ($objects === []) {
             return null;
+        }
+
+        $key = $this->encryptionKey($raw, $objects);
+        if ($key === false) {
+            return null; // traži lozinku ili koristi nepodržanu zaštitu
+        }
+        foreach ($key === null ? [] : $objects as $id => $object) {
+            if ($object['stream'] !== null) {
+                $objectKey = substr(md5($key.substr(pack('V', $id), 0, 3)."\0\0", true), 0, min(strlen($key) + 5, 16));
+                $objects[$id]['stream'] = self::rc4($objectKey, $object['stream']);
+            }
         }
 
         $pageIds = $this->pageOrder($objects);
@@ -93,7 +104,7 @@ final class SimplePdfTextExtractor
                     $dataStart += 1;
                 }
                 $length = null;
-                if (preg_match('/\/Length\s+(\d+)(?!\s+0\s+R)/', $dict, $lm)) {
+                if (preg_match('/\/Length\s+(\d++)(?!\s+0\s+R)/', $dict, $lm)) {
                     $length = (int) $lm[1];
                 }
                 if ($length === null) {
@@ -110,6 +121,88 @@ final class SimplePdfTextExtractor
         }
 
         return $objects;
+    }
+
+    /**
+     * Ključ za PDF koji se otvara bez lozinke (standardna zaštita, RC4, prazna korisnička lozinka).
+     * null = fajl nije zaštićen, false = ne može se otvoriti bez lozinke. Lozinka se nikad ne pogađa.
+     *
+     * @param array<int, array{dict:string, stream:?string, offset:int}> $objects
+     */
+    private function encryptionKey(string $raw, array $objects): string|false|null
+    {
+        if (! preg_match('/\/Encrypt\s+(\d+)\s+0\s+R/', $raw, $m)) {
+            return null;
+        }
+        $dict = $objects[(int) $m[1]]['dict'] ?? '';
+        if (! preg_match('/\/V\s+[12]\b/', $dict) || ! preg_match('/\/R\s+([23])\b/', $dict, $r) || ! preg_match('/\/P\s+(-?\d+)/', $dict, $p)
+            || ! preg_match('/\/ID\s*\[\s*<([0-9a-fA-F]+)>/', $raw, $idMatch) || strlen($idMatch[1]) % 2 !== 0) {
+            return false;
+        }
+        $strings = [];
+        foreach (['O', 'U'] as $name) {
+            if (! preg_match('/\/'.$name.'\s*\(/', $dict, $s, PREG_OFFSET_CAPTURE)) {
+                return false;
+            }
+            [$strings[$name]] = $this->readString($dict, $s[0][1] + strlen($s[0][0]) - 1);
+        }
+        $id = hex2bin($idMatch[1]);
+        $pad = hex2bin('28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A');
+        $length = preg_match('/\/Length\s+(\d+)/', $dict, $l) ? intdiv((int) $l[1], 8) : 5;
+        if ($length < 5 || $length > 16) {
+            return false;
+        }
+        $hash = md5($pad.$strings['O'].pack('V', (int) $p[1]).$id, true);
+        if ($r[1] === '2') {
+            $key = substr($hash, 0, $length);
+
+            return self::rc4($key, $pad) === $strings['U'] ? $key : false;
+        }
+        for ($i = 0; $i < 50; $i++) {
+            $hash = md5(substr($hash, 0, $length), true);
+        }
+        $key = substr($hash, 0, $length);
+        $check = md5($pad.$id, true);
+        for ($i = 0; $i < 20; $i++) {
+            $check = self::rc4($key ^ str_repeat(chr($i), $length), $check);
+        }
+
+        return $check === substr($strings['U'], 0, 16) ? $key : false;
+    }
+
+    /** RC4 u čistom PHP-u: OpenSSL 3 ga više ne nudi, a fajlovi su mali. */
+    private static function rc4(string $key, string $data): string
+    {
+        $s = range(0, 255);
+        for ($i = $j = 0; $i < 256; $i++) {
+            $j = ($j + $s[$i] + ord($key[$i % strlen($key)])) % 256;
+            [$s[$i], $s[$j]] = [$s[$j], $s[$i]];
+        }
+        $i = $j = 0;
+        for ($n = 0, $len = strlen($data); $n < $len; $n++) {
+            $i = ($i + 1) % 256;
+            $j = ($j + $s[$i]) % 256;
+            [$s[$i], $s[$j]] = [$s[$j], $s[$i]];
+            $data[$n] = $data[$n] ^ chr($s[($s[$i] + $s[$j]) % 256]);
+        }
+
+        return $data;
+    }
+
+    private static function ascii85(string $data): string
+    {
+        $data = preg_replace('/\s+/', '', strstr($data, '~>', true) ?: $data);
+        $out = '';
+        foreach (str_split(str_replace('z', '!!!!!', $data), 5) as $group) {
+            $size = strlen($group);
+            $value = 0;
+            foreach (str_split(str_pad($group, 5, 'u')) as $char) {
+                $value = $value * 85 + ord($char) - 33;
+            }
+            $out .= substr(pack('N', $value & 0xFFFFFFFF), 0, $size - 1);
+        }
+
+        return $out;
     }
 
     /** @param array<int, array{dict:string, stream:?string, offset:int}> $objects */
@@ -155,6 +248,11 @@ final class SimplePdfTextExtractor
     {
         if ($object['stream'] === null) {
             return null;
+        }
+        if (preg_match('/\/Filter\s*\[\s*\/ASCII85Decode\s*\/FlateDecode\s*\]/', $object['dict'])) {
+            $data = @gzuncompress(self::ascii85($object['stream']));
+
+            return $data === false ? null : $data;
         }
         if (preg_match('/\/Filter\s*\/?\s*\[?\s*\/FlateDecode/', $object['dict'])) {
             $data = @gzuncompress($object['stream']);

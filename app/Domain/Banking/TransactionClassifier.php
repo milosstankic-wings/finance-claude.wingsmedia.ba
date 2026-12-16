@@ -31,6 +31,8 @@ class TransactionClassifier
         'unclassified' => 'unclassified',
     ];
 
+    public function __construct(private readonly OwnMovement $ownMovement = new OwnMovement()) {}
+
     /** @return array{kind: string, flow_class: string} */
     public function classify(Transaction $tx): array
     {
@@ -48,10 +50,17 @@ class TransactionClassifier
                 }
             }
         }
+        // provizija banke po kartičnoj uplati: odliv s istom oznakom terminala kao i uplata
+        if (Money::cmp($tx->amount, '0') < 0 && str_contains($desc, 'term id')) {
+            return ['kind' => 'fee', 'flow_class' => self::KIND_FLOW['fee']];
+        }
         foreach (['loan_principal', 'loan_drawdown', 'interest', 'fee', 'owner', 'fx_conversion', 'internal_transfer'] as $kind) {
             if ($this->matches($desc, $keywords[$kind] ?? [])) {
                 if ($kind === 'loan_drawdown' && Money::cmp($tx->amount, '0') < 0) {
                     continue; // povlačenje kredita je priliv; odliv s tom riječi nije povlačenje
+                }
+                if ($kind === 'internal_transfer' && ! $this->ownMovement->possible($tx)) {
+                    continue; // „prenos sredstava“ od kurira ili kupca je uplata, ne vlastiti prenos
                 }
                 if ($kind === 'loan_principal' && Money::cmp($tx->amount, '0') > 0) {
                     continue; // otplata je odliv

@@ -29,7 +29,7 @@
 
     @if ($canImport)
     <section class="card">
-        <div class="card-title"><h2>Uvoz izvoda</h2><span class="meta">PDF (NLB) ili CSV iz e-bankinga; isti fajl se ne uvozi dvaput</span></div>
+        <div class="card-title"><h2>Uvoz izvoda</h2><span class="meta">PDF (NLB Banja Luka, NLB Sarajevo, ASA) ili CSV iz e-bankinga; isti fajl se ne uvozi dvaput</span></div>
         <form method="POST" action="{{ route('banking.import') }}" enctype="multipart/form-data" class="actions-row">
             @csrf
             <input type="file" name="files[]" accept=".pdf,.csv,application/pdf,text/csv" multiple required>

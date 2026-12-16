@@ -1,0 +1,58 @@
+    .                                                                    Strana: 1 od: 2
+                                                                                         Formirano:    15.01.26 00:33:43
+                                                                             IZVOD BROJ 10
+     Komitent:
+                                                                             Od: 14.01.2026
+       PRIMJER D.O.O.                                                        Račun: 134-001-00000011-40
+       ULICA BB                                                              Račun koji je određen kao
+                                                                             glavni račun
+                                                                                            Duguje               Potražuje
+     1.     KURIR DOO                                                                                             3,000.50
+             Račun: 5520000000000003
+             Nalog: 5648260000000001 (1648260000000001-2)         Šifra pl.: 290
+                   RFK-PRENOS SREDSTAVA/
+         Poziv na br.(odobrenja):  99 - PRENOS SREDSTAVA
+                        Datum: 14.01.2026
+            Kupac Dva
+     2.                                                                                                              99.50
+                   3380000000000002
+             Račun:
+                    5648260000000002 (1648260000000002-4)                 290
+             Nalog:                                               Šifra pl.:
+                   predračun 26-0101-000002/
+                               14.01.2026
+                        Datum:
+      .
+                                                      PRIMJER D.O.O., Račun: 134-001-00000011-40, IZVOD BROJ 10 od: 14.01.2026
+
+    .                                                                    Strana: 2 od: 2
+                                                                                         Formirano:    15.01.26 00:33:43
+                                                                                            Duguje               Potražuje
+     3.                                                                                    2,000.00
+             Nalog: (1648260000000003-1)
+                   /Uplata na osnovni konto za kredit.
+                        Datum: 14.01.2026
+     4.                                                                                    1,098.60
+             Nalog: (1648260000000004-1)                          Šifra pl.: 165
+                   /Prijenos sredstava za pokriće po ino placanju za referencu 070000000001 /
+                   STRANI DOBAVLJAC AS
+                        Datum: 14.01.2026
+     5.                                                                                       1.40
+             Nalog: (1648260000000005-1)
+                   /Provizija  banke za realizaciju naloga sa brojem 5648260000000001
+                        Datum: 14.01.2026
+                                                                                      Dug.promet                Pot.promet
+    UKUPNO ZA IZVOD
+                                                                   0.00
+                             Prethodno stanje:
+                         Ukupno stavki duguje:  3                                         3,100.00
+                       Ukupno stavki potražuje:  2                                                                3,100.00
+                               Novo stanje:                        0.00
+                           Raspoloživo stanje             43,487.11
+                    Neiskorišćeno prekoračenje:
+                                                             44,788.41
+                        Odobreno prekoračenje:
+                                                            100,000.00
+     Nalozi sa rezervisanim sredstvima koji čekaju realizaciju                               Iznos
+      1.        Neko, , ,
+                                                                                              80.00

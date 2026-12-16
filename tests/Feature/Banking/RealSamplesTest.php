@@ -60,6 +60,23 @@ class RealSamplesTest extends BankingTestCase
         $this->assertTrue(true);
     }
 
+    public function test_stvarni_dnevni_izvodi_prolaze_sve_kontrole(): void
+    {
+        $files = glob(base_path('samples/private/*{_14-12-2026,_15-12-2026,_083_BAM}.pdf'), GLOB_BRACE) ?: [];
+        if ($files === []) {
+            $this->markTestSkipped('Nema dnevnih izvoda u samples/private.');
+        }
+        $service = StatementImportService::make();
+        foreach ($service->importOrder($files) as $key) {
+            $text = PdfText::make()->extract($files[$key])->text;
+            $draft = \App\Domain\Banking\Parsers\ParserRegistry::default()->find($text)->parse($text, []);
+            if (! \App\Models\BankAccount::where('account_number', $draft->accountNumber)->exists()) {
+                $this->account($draft->bankCode.' KM', 'BAM', null, $draft->accountNumber);
+            }
+            $this->assertSame('accepted', $service->import($files[$key])->import_outcome, basename($files[$key]));
+        }
+    }
+
     public function test_stvarni_csv_izvoz_se_cita(): void
     {
         $file = base_path('samples/private/73.csv');

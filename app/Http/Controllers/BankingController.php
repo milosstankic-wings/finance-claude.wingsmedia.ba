@@ -60,7 +60,10 @@ class BankingController extends Controller
         $service = StatementImportService::make();
         $ok = [];
         $problems = [];
-        foreach ($request->file('files') as $upload) {
+        $uploads = $request->file('files');
+        $order = $service->importOrder(array_map(fn ($u) => $u->getRealPath(), $uploads), array_map(fn ($u) => $u->getClientOriginalName(), $uploads));
+        foreach ($order as $key) {
+            $upload = $uploads[$key];
             $name = $upload->getClientOriginalName();
             try {
                 $stored = $intake->store($upload, $user->organization, $user, 'bank_statement');
