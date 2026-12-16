@@ -106,6 +106,7 @@ class DecisionQueue
                 'balance_after_bam' => $balanceAfter,
                 'reason' => $reason,
                 'is_probable' => (bool) $event->is_probable,
+                'kind' => $event->kind,
                 'source_type' => $event->source_type,
                 'source_id' => $event->source_id,
             ];

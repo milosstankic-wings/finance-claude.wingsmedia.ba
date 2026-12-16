@@ -44,7 +44,7 @@ class OrdersDemoSeeder extends Seeder
                 }
             }
         }
-        app(OrderPlanSync::class)->sync($org, Carbon::today('Europe/Sarajevo'));
+        app(OrderPlanSync::class)->sync($org, \App\Support\LocalDay::today());
     }
 
     /** Narudžba s dvije stavke (jedna čeka mapiranje), plaćen avans 30 % i djelimičan prijem. */

@@ -13,7 +13,7 @@ class ControlsController extends Controller
     public function index(Request $request, ControlsService $controls): View
     {
         abort_unless($request->user()->can(Permissions::CONTROLS_VIEW), 403);
-        $today = Carbon::now(config('treasury.timezone', 'Europe/Sarajevo'))->startOfDay();
+        $today = \App\Support\LocalDay::today();
         $result = $controls->collect($request->user()->organization, $today);
 
         return view('controls.index', ['today' => $today, 'items' => $result['items'], 'info' => $result['info']]);

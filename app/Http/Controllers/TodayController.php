@@ -25,7 +25,7 @@ class TodayController extends Controller
     {
         $user = $request->user();
         $org = $user->organization;
-        $today = Carbon::now(config('treasury.timezone', 'Europe/Sarajevo'))->startOfDay();
+        $today = \App\Support\LocalDay::today();
         $accounts = BankAccount::with(['bank', 'statements' => fn ($q) => $q->where('status', 'accepted')->orderByDesc('statement_date')->limit(1)])
             ->where('organization_id', $org->id)->where('is_active', true)->orderBy('bank_id')->orderBy('currency')->get();
 
@@ -38,7 +38,7 @@ class TodayController extends Controller
                 $decision = $queue->today($org, $scenario, $today);
                 $spend = $decision['spend'];
                 $scope = Scope::forUser($user);
-                $items = array_values(array_filter($decision['items'], fn ($i) => $scope->canSeePlanKind($i['source_type'] ?? '')));
+                $items = array_values(array_filter($decision['items'], fn ($i) => $scope->canSeePlanKind($i['kind'])));
             }
         }
 

@@ -34,6 +34,9 @@ class SpendToday
         $missing = $this->missingInputs($organization, $forecast, $today);
         $explanation = [];
         $warnings = $forecast->warnings;
+        if (! app(RecurringCosts::class)->hasPayroll($organization, $today)) {
+            $warnings[] = 'U planu nema plata: unesi ih na ekranu Fiksni troškovi, inače je ovaj iznos previsok.';
+        }
 
         $payoutAccount = $this->payoutAccount($organization, $payoutAccountId, $consolidation);
         if ($payoutAccount === null) {
@@ -187,6 +190,11 @@ class SpendToday
             ->count();
         if ($undated > 0) {
             $missing[] = sprintf('%d neodobrenih vjerovatnih obaveza bez datuma dospijeća', $undated);
+        }
+
+        $unknownCosts = app(RecurringCosts::class)->unknownCount($organization, $today);
+        if ($unknownCosts > 0) {
+            $missing[] = sprintf('%d fiksnih troškova bez iznosa', $unknownCosts);
         }
 
         $fxMissing = [];

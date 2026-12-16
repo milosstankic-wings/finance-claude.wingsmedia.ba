@@ -51,6 +51,6 @@ class OperationsDemoSeeder extends Seeder
         $courier = app(CourierService::class);
         $courier->importShipments($data.'/xexpress_posiljke_demo.csv', $org, 'xexpress', $milos, 'xexpress_posiljke_demo.csv');
         $courier->importSettlement($data.'/xexpress_obracun_demo.csv', $org, 'xexpress', 'OBR-48', Carbon::parse('2026-12-10'), null, $milos, 'xexpress_obracun_demo.csv');
-        app(PlanEventSync::class)->sync($org, Carbon::today('Europe/Sarajevo'));
+        app(PlanEventSync::class)->sync($org, \App\Support\LocalDay::today());
     }
 }

@@ -20,15 +20,23 @@ class TreasuryDemoSeeder extends Seeder
             return;
         }
 
+        $costs = app(\App\Domain\Treasury\RecurringCosts::class);
+        foreach ([
+            ['payroll', 10, '18500.00', 'Plate i doprinosi', false], ['rent', 1, '2400.00', 'Najam poslovnog prostora', false], ['loan_principal', 15, '5150.00', 'Rata kredita ASA (hala)', false],
+            ['subscription', 5, '380.00', 'Pretplate (softver, hosting)', false], ['marketing', 25, '3500.00', 'Meta/Google oglasi', true],
+        ] as [$kind, $day, $amount, $name, $estimate]) {
+            if (! \App\Models\RecurringCost::where('organization_id', $org->id)->where('kind', $kind)->where('name', $name)->exists()) {
+                $first = Carbon::today()->day($day);
+                $costs->create($org, ['kind' => $kind, 'name' => $name, 'currency' => 'BAM', 'interval_months' => 1, 'is_estimate' => $estimate, 'note' => 'Demo: sintetički iznos',
+                    'first_due_on' => ($first->lt(Carbon::today()) ? $first->addMonthNoOverflow() : $first)->toDateString(), 'amount' => $amount], null);
+            }
+        }
+        PlanEvent::where('organization_id', $org->id)->whereIn('source_type', ['demo:payroll', 'demo:rent', 'demo:loan_principal', 'demo:loan_interest', 'demo:subscription', 'demo:marketing'])
+            ->whereIn('status', ['planned', 'overdue'])->update(['status' => 'cancelled', 'note' => 'Zamijenjeno fiksnim troškom']);
+
         $templates = [
             // vrsta, dan u mjesecu, iznos (negativno = odliv), naslov, certainty
-            ['payroll', 10, '-18500.00', 'Plate i doprinosi', 'confirmed'],
             ['tax', 20, '-6200.00', 'PDV (procjena do potvrde knjigovođe)', 'estimated'],
-            ['rent', 1, '-2400.00', 'Najam poslovnog prostora', 'confirmed'],
-            ['loan_principal', 15, '-4100.00', 'Rata kredita ASA (glavnica, hala)', 'confirmed'],
-            ['loan_interest', 15, '-1050.00', 'Kamata kredita ASA', 'confirmed'],
-            ['subscription', 5, '-380.00', 'Pretplate (softver, hosting)', 'confirmed'],
-            ['marketing', 25, '-3500.00', 'Meta/Google oglasi (procjena)', 'estimated'],
             ['receivable', 12, '9800.00', 'Obračun kurira X Express (procjena priliva)', 'estimated'],
         ];
 

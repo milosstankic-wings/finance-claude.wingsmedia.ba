@@ -16,7 +16,7 @@ class TaxSync extends Command
     public function handle(TaxCalendar $calendar): int
     {
         foreach (Organization::all() as $org) {
-            $r = $calendar->refresh($org, Carbon::today('Europe/Sarajevo'));
+            $r = $calendar->refresh($org, \App\Support\LocalDay::today());
             $this->info(sprintf('%s: %d obaveza (%d nepoznat iznos), plan +%d / ~%d', $org->name, $r['obligations'], $r['unknown'], $r['plan_created'], $r['plan_updated']));
         }
 

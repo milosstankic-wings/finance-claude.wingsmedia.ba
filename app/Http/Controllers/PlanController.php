@@ -25,7 +25,7 @@ class PlanController extends Controller
         abort_unless($request->user()->can(Permissions::PLAN_VIEW), 403);
         $user = $request->user();
         $org = $user->organization;
-        $today = Carbon::now(config('treasury.timezone', 'Europe/Sarajevo'))->startOfDay();
+        $today = \App\Support\LocalDay::today();
         $scenarios = Scenario::where('organization_id', $org->id)->orderByDesc('is_default')->orderBy('code')->get();
         $scenario = $scenarios->firstWhere('code', $request->query('scenario')) ?? $scenarios->firstWhere('is_default', true) ?? $scenarios->first();
         abort_if($scenario === null, 404, 'Nema scenarija.');
@@ -34,7 +34,7 @@ class PlanController extends Controller
         $decision = $queue->today($org, $scenario, $today);
         $spend = $decision['spend'];
         $scope = Scope::forUser($user);
-        $visibleKinds = fn (array $item) => $scope->canSeePlanKind($item['source_type'] ?? '');
+        $visibleKinds = fn (array $item) => $scope->canSeePlanKind($item['kind']);
 
         $events = PlanEvent::with('partner')->where('organization_id', $org->id)->where(fn ($q) => $q->whereNull('scenario_id')->orWhere('scenario_id', $scenario->id))
             ->whereIn('status', ['planned', 'overdue', 'probable'])
@@ -63,7 +63,7 @@ class PlanController extends Controller
 
     public function decide(Request $request, PlanEvent $event, DecisionQueue $queue): RedirectResponse
     {
-        abort_unless($request->user()->can(Permissions::PLAN_EDIT), 403);
+        abort_unless($request->user()->can(Permissions::PLAN_EDIT) && Scope::forUser($request->user())->canSeePlanKind($event->kind), 403);
         abort_unless($event->organization_id === $request->user()->organization_id, 404);
         $data = $request->validate([
             'decision' => 'required|in:pay,postpone,partial,hold',
@@ -71,7 +71,7 @@ class PlanController extends Controller
             'new_date' => 'nullable|date|after:today',
             'reason' => 'nullable|string|max:255',
         ]);
-        $today = Carbon::now(config('treasury.timezone', 'Europe/Sarajevo'))->startOfDay();
+        $today = \App\Support\LocalDay::today();
         $amount = isset($data['amount']) && $data['amount'] !== '' ? Money::parse($data['amount']) : null;
         if ($data['decision'] === 'partial' && $amount === null) {
             return back()->with('error', 'Za djelimično plaćanje unesi iznos u formatu 1.234,56.');

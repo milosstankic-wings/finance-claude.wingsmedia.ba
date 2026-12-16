@@ -27,7 +27,7 @@ class InventoryController extends Controller
         abort_unless($user->can(Permissions::INVENTORY_VIEW), 403);
         $org = $user->organization;
         $scope = Scope::forUser($user);
-        $today = Carbon::today('Europe/Sarajevo');
+        $today = \App\Support\LocalDay::today();
         $filters = ['brand' => $request->query('brand'), 'q' => $request->query('q'), 'location_id' => $request->query('location_id')];
         $data = $position->build($org, $today, $scope->brands, $filters);
 

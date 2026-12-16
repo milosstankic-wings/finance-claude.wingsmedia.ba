@@ -36,7 +36,7 @@ class PurchasingController extends Controller
         $user = $request->user();
         abort_unless($user->can(Permissions::PURCHASING_VIEW), 403);
         $org = $user->organization;
-        $today = Carbon::today('Europe/Sarajevo');
+        $today = \App\Support\LocalDay::today();
         $scenario = Scenario::where('organization_id', $org->id)->orderByDesc('is_default')->first();
 
         $simulation = null;
@@ -82,7 +82,7 @@ class PurchasingController extends Controller
         abort_if($scenario === null, 404, 'Nema scenarija.');
         $partner = isset($data['partner_id']) ? Partner::where('organization_id', $org->id)->find($data['partner_id']) : null;
         $input = ProformaInput::fromArray($data['inputs']);
-        $result = $simulator->simulate($org, $scenario, $input, Carbon::today('Europe/Sarajevo'));
+        $result = $simulator->simulate($org, $scenario, $input, \App\Support\LocalDay::today());
 
         $simulation = PurchaseSimulation::create(['organization_id' => $org->id, 'partner_id' => $partner?->id, 'name' => $data['name'], 'inputs' => $input->toArray(), 'results' => $result, 'created_by' => $user->id]);
         $audit->record('purchase.simulation.saved', $simulation, null, ['name' => $data['name'], 'variant' => $data['variant'] ?? null], null, $user->id);
@@ -102,7 +102,7 @@ class PurchasingController extends Controller
                 'status' => PurchaseOrder::STATUS_OPEN, 'brand' => $data['brand'] ?? null, 'note' => 'Iz simulacije „'.$data['name'].'“, varijanta: '.ProformaSimulator::VARIANTS[$data['variant']], 'created_by' => $user->id,
             ]);
             $simulation->update(['purchase_order_id' => $order->id]);
-            $orderSync->sync($org, Carbon::today('Europe/Sarajevo'));
+            $orderSync->sync($org, \App\Support\LocalDay::today());
             $audit->record('purchase.order.created', $order, null, $order->only(['number', 'partner_id', 'total_amount', 'currency', 'expected_on']), 'simulacija #'.$simulation->id, $user->id);
 
             return redirect()->route('purchasing.index')->with('status', 'Narudžba '.$order->number.' napravljena i ušla u plan kao vjerovatan odliv.');
@@ -121,7 +121,7 @@ class PurchasingController extends Controller
         } catch (InvoiceRuleViolation $e) {
             return back()->with('error', $e->getMessage());
         }
-        $orderSync->sync($request->user()->organization, Carbon::today('Europe/Sarajevo'));
+        $orderSync->sync($request->user()->organization, \App\Support\LocalDay::today());
 
         return back()->with('status', 'Faktura '.$invoice->number.' vezana za narudžbu '.$order->number.'; plan umanjen za fakturisani dio.');
     }
@@ -143,7 +143,7 @@ class PurchasingController extends Controller
         } catch (InvoiceRuleViolation $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
-        $orderSync->sync($request->user()->organization, Carbon::today('Europe/Sarajevo'));
+        $orderSync->sync($request->user()->organization, \App\Support\LocalDay::today());
 
         return back()->with('status', 'Prijem evidentiran; status narudžbe osvježen.');
     }
@@ -202,7 +202,7 @@ class PurchasingController extends Controller
         } catch (InvoiceRuleViolation $e) {
             return back()->with('error', $e->getMessage());
         }
-        $orderSync->sync($request->user()->organization, Carbon::today('Europe/Sarajevo'));
+        $orderSync->sync($request->user()->organization, \App\Support\LocalDay::today());
 
         return back()->with('status', 'Količina stavke '.$line->code.' ispravljena.');
     }

@@ -25,7 +25,7 @@ class CourierController extends Controller
         $user = $request->user();
         abort_unless($user->can(Permissions::COURIER_VIEW), 403);
         $org = $user->organization;
-        $today = Carbon::today('Europe/Sarajevo');
+        $today = \App\Support\LocalDay::today();
         $filters = ['status' => $request->query('status'), 'q' => $request->query('q')];
 
         $shipments = CourierShipment::with(['invoice', 'partner', 'settlement'])->where('organization_id', $org->id)
@@ -81,7 +81,7 @@ class CourierController extends Controller
             } else {
                 $result = $courier->importShipments($data['file']->getRealPath(), $user->organization, $data['courier'], $user, $data['file']->getClientOriginalName());
             }
-            app(\App\Domain\Treasury\PlanEventSync::class)->sync($user->organization, Carbon::today('Europe/Sarajevo'));
+            app(\App\Domain\Treasury\PlanEventSync::class)->sync($user->organization, \App\Support\LocalDay::today());
         } catch (\Throwable $e) {
             return back()->with('error', 'Uvoz nije uspio: '.$e->getMessage());
         }
@@ -109,7 +109,7 @@ class CourierController extends Controller
         }
         try {
             $courier->linkManually($shipment, $invoice, $user);
-            app(\App\Domain\Treasury\PlanEventSync::class)->sync($user->organization, Carbon::today('Europe/Sarajevo'));
+            app(\App\Domain\Treasury\PlanEventSync::class)->sync($user->organization, \App\Support\LocalDay::today());
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -122,7 +122,7 @@ class CourierController extends Controller
         $user = $request->user();
         abort_unless($user->can(Permissions::COURIER_EDIT), 403);
         $n = $courier->matchPayments($user->organization, $user);
-        app(\App\Domain\Treasury\PlanEventSync::class)->sync($user->organization, Carbon::today('Europe/Sarajevo'));
+        app(\App\Domain\Treasury\PlanEventSync::class)->sync($user->organization, \App\Support\LocalDay::today());
 
         return back()->with('status', $n ? "Upareno uplata: $n." : 'Nema nove uplate kurira koja odgovara otvorenom obračunu.');
     }

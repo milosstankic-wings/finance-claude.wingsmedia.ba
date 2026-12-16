@@ -51,10 +51,10 @@ class ControlsServiceTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $r['info']['counts']['bad']);
     }
 
-    public function test_clean_state_has_only_statement_missing_for_account_without_statements(): void
+    public function test_clean_state_reports_only_missing_statement_and_missing_payroll(): void
     {
         $r = app(ControlsService::class)->collect($this->org, Carbon::today());
-        $this->assertSame(['statement_missing'], collect($r['items'])->pluck('code')->unique()->values()->all());
+        $this->assertSame(['statement_missing', 'payroll_missing'], collect($r['items'])->pluck('code')->unique()->values()->all());
     }
 
     /** Codex test 9: nedostaje izvod ili kasni ERP → upozorenje s datumom zadnjeg pouzdanog presjeka; zaključen mjesec se ne mijenja tiho. */

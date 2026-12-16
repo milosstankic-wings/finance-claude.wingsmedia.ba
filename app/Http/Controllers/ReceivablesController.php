@@ -25,7 +25,7 @@ class ReceivablesController extends Controller
         $user = $request->user();
         abort_unless($user->canAny([Permissions::RECEIVABLES_VIEW_ALL, Permissions::RECEIVABLES_VIEW_ASSIGNED, Permissions::INVOICES_VIEW]), 403);
         $scope = Scope::forUser($user);
-        $today = Carbon::today('Europe/Sarajevo');
+        $today = \App\Support\LocalDay::today();
         $currency = $request->query('currency') ?: null;
         $data = $aging->build($user->organization, $scope, $today, $currency);
 

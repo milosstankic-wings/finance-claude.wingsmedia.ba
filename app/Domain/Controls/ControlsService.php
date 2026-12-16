@@ -139,6 +139,19 @@ class ControlsService
             }
         }
 
+        // 9b. Plate i fiksni troškovi: bez plata, bez iznosa, dospjelo a neoznačeno
+        $recurring = app(\App\Domain\Treasury\RecurringCosts::class);
+        if (! $recurring->hasPayroll($organization, $today)) {
+            $items[] = new ControlItem('payroll_missing', 'bad', 'Plate nisu u planu', 'Plan ne sadrži plate, pa je iznos koji smiješ potrošiti previsok.', route('recurring.index'), 'Unesi plate i fiksne troškove');
+        }
+        if (($unknownCosts = $recurring->unknownCount($organization, $today)) > 0) {
+            $items[] = new ControlItem('recurring_unknown', 'warn', 'Fiksni trošak bez iznosa', sprintf('Broj troškova bez iznosa: %d. Plan ih ne vidi.', $unknownCosts), route('recurring.index'), 'Unesi iznos');
+        }
+        $overdueCosts = \App\Models\PlanEvent::where('organization_id', $orgId)->where('source_type', \App\Models\RecurringCost::class)->whereIn('status', ['planned', 'overdue'])->whereDate('due_on', '<', $today->toDateString())->count();
+        if ($overdueCosts > 0) {
+            $items[] = new ControlItem('recurring_overdue', 'warn', 'Fiksni trošak dospio', sprintf('Broj dospijeća koja su prošla, a nisu označena kao plaćena: %d. Plan ih i dalje računa kao odliv.', $overdueCosts), route('recurring.index'), 'Označi plaćeno ili plati');
+        }
+
         // 10. Zalihe: šifre bez potvrđenog mapiranja (kretanja ne ulaze u stanje), mrtva zaliha, artikli u minusu
         $unmapped = \App\Models\ItemAlias::where('organization_id', $orgId)->whereIn('status', ['pending', 'suggested'])->count();
         if ($unmapped > 0) {

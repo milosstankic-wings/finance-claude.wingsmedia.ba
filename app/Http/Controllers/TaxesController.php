@@ -19,7 +19,7 @@ class TaxesController extends Controller
     {
         $user = $request->user();
         abort_unless($user->can(Permissions::TAX_VIEW), 403);
-        $today = Carbon::today('Europe/Sarajevo');
+        $today = \App\Support\LocalDay::today();
         $calendar->refresh($user->organization, $today);
         $obligations = $calendar->upcoming($user->organization, $today);
 
@@ -39,7 +39,7 @@ class TaxesController extends Controller
         $data = $request->validate(['confirmed_amount' => 'nullable|regex:/^-?\d{1,13}([.,]\d{1,2})?$/', 'note' => 'nullable|string|max:255']);
         $amount = isset($data['confirmed_amount']) && $data['confirmed_amount'] !== '' ? str_replace(',', '.', $data['confirmed_amount']) : null;
         $calendar->confirm($obligation, $amount, $request->user(), $data['note'] ?? null);
-        $calendar->syncPlan($request->user()->organization, Carbon::today('Europe/Sarajevo'));
+        $calendar->syncPlan($request->user()->organization, \App\Support\LocalDay::today());
 
         return back()->with('status', $amount === null ? 'Potvrda uklonjena; vrijedi procjena.' : 'Iznos potvrđen i ušao u plan.');
     }
@@ -70,7 +70,7 @@ class TaxesController extends Controller
         $calendar->setRule($user->organization, $data['kind'], Carbon::parse($data['valid_from']), [
             'rate' => $num($data['rate'] ?? null), 'fixed_amount' => $num($data['fixed_amount'] ?? null), 'due_day' => (int) $data['due_day'], 'due_month_offset' => (int) $data['due_month_offset'],
         ], $user, $data['reason'] ?? null);
-        $calendar->refresh($user->organization, Carbon::today('Europe/Sarajevo'));
+        $calendar->refresh($user->organization, \App\Support\LocalDay::today());
 
         return back()->with('status', 'Pravilo zabilježeno od '.Carbon::parse($data['valid_from'])->format('d.m.Y').'; procjene osvježene.');
     }

@@ -285,7 +285,11 @@ class ForecastEngine
             ];
             if ($accountId === null) {
                 $unassigned[] = $event;
-                $warnings[] = sprintf('Događaj „%s“ (%s %s) nema račun u toj valuti: nije u projekciji', $row->title, Money::format($row->amount, null), $row->currency);
+                // Upozorenja vide svi koji vide plan: plate i vlasnički tokovi bez naziva i iznosa.
+                $sensitive = in_array($row->kind, [...\App\Domain\Access\Scope::SENSITIVE_PLAN_KINDS_PAYROLL, ...\App\Domain\Access\Scope::SENSITIVE_PLAN_KINDS_OWNER], true);
+                $warnings[] = $sensitive
+                    ? sprintf('Osjetljiva stavka plana u %s nema račun u toj valuti: nije u projekciji', $row->currency)
+                    : sprintf('Događaj „%s“ (%s %s) nema račun u toj valuti: nije u projekciji', $row->title, Money::format($row->amount, null), $row->currency);
 
                 continue;
             }
