@@ -2,7 +2,7 @@
 @section('title', 'Banke')
 @section('content')
     @php use App\Domain\Money\Money; $f = fn ($v, $c = 'BAM') => $v === null ? 'nepoznato' : Money::format($v, $c); $sl = ['accepted' => ['ok', 'prihvaćen'], 'needs_review' => ['warn', 'na provjeri'], 'duplicate' => ['muted', 'duplikat'], 'rejected' => ['bad', 'odbijen'], 'staged' => ['muted', 'u obradi']]; @endphp
-    <div class="page-head"><h1>Banke</h1><span class="muted">stanje po izvodima na {{ \Illuminate\Support\Carbon::parse($asOf)->format('d.m.Y') }}</span></div>
+    <div class="page-head"><h1>Banke</h1><span class="muted">stanje po izvodima na {{ \Illuminate\Support\Carbon::parse($asOf)->format('d.m.Y') }}</span>@can(\App\Domain\Access\Permissions::BANK_RECONCILE)<div class="actions"><a class="btn small" href="{{ route('banking.reconciliation') }}">Uparivanje</a></div>@endcan</div>
 
     <section class="card">
         <div class="card-title"><h2>Računi</h2><span class="meta">vlastiti novac, dug i slobodan limit; dug se računa jednom</span></div>

@@ -10,3 +10,10 @@ Route::middleware(['auth'])->prefix('banke')->name('banking.')->group(function (
     Route::post('/izvod/{statement}/prihvati', [BankingController::class, 'accept'])->whereNumber('statement')->name('accept');
     Route::get('/racun/{account}', [BankingController::class, 'account'])->whereNumber('account')->name('account');
 });
+
+Route::middleware(['auth'])->prefix('banke/uparivanje')->name('banking.reconciliation')->group(function () {
+    Route::get('/', [\App\Http\Controllers\ReconciliationController::class, 'index']);
+    Route::post('/pokreni', [\App\Http\Controllers\ReconciliationController::class, 'run'])->name('.run');
+    Route::post('/{transaction}/upari', [\App\Http\Controllers\ReconciliationController::class, 'apply'])->whereNumber('transaction')->name('.apply');
+    Route::post('/{transaction}/zanemari', [\App\Http\Controllers\ReconciliationController::class, 'ignore'])->whereNumber('transaction')->name('.ignore');
+});

@@ -16,3 +16,8 @@
 - Testovi: 138 (137 prolazi, 1 preskočen: stvarni tesseract nije instaliran). Obavezni scenariji 1–8 imenovani.
 - Demo baza: `migrate:fresh --seed` s `DEMO_PASSWORD`; 91 izvod, 26 faktura, 3 dokumenta, 34 događaja plana. Demo pokazuje granicu 0,00 KM jer planirani odlivi premašuju prilive uz rezervu 60.000 KM; objašnjenje je na ekranu.
 - Čeka Miloša: `/send-to-project`, dozvola za kopiranje fonta, rezultati PANTHEON upita, registracija u Entra ID, primjeri NLB BAM/EUR i ASA izvoda, cPanel podaci.
+
+## 16.12.2026 – ciklus 2
+- Uparivanje plaćanja i faktura (`app/Domain/Reconciliation`): partner po IBAN-u ili nazivu, broj fakture iz opisa (prozori segmenata, normalizacija kao kod duplikata), iznos u podesivoj toleranciji. Automatski samo referenca + partner + valuta + iznos i jedinstven kandidat; sve drugo prijedlog. Dvije jednake uplate ostaju dvije. Ekran Banke → Uparivanje, komanda `reconciliation:run` svaki dan u 06:10.
+- Ekran Kontrole (`app/Domain/Controls`): izvodi na provjeri i koji kasne, nedostajući kurs, prijedlozi i neuparene transakcije, mogući duplikati dokumenata, zbir koji se ne slaže, obaveze bez roka, dospjele, odobrenja koja čekaju, nepotvrđeni računi dobavljača, OCR greške, pali poslovi, ERP razlike, zdravlje integracija, odstupanje prognoze, zatvoreni periodi.
+- Testovi: 148 (147 prolazi, 1 preskočen).

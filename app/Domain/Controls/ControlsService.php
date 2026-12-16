@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Domain\Controls;
+
+use App\Domain\Invoices\InvoiceStatus;
+use App\Domain\Reconciliation\PaymentMatcher;
+use App\Domain\Settings\Settings;
+use App\Models\BankAccount;
+use App\Models\Document;
+use App\Models\ErpDiscrepancy;
+use App\Models\ForecastError;
+use App\Models\ForecastSnapshot;
+use App\Models\IntegrationHealth;
+use App\Models\Invoice;
+use App\Models\JobRun;
+use App\Models\OcrJob;
+use App\Models\Organization;
+use App\Models\PartnerBankAccount;
+use App\Models\PeriodLock;
+use App\Models\Statement;
+use App\Models\Transaction;
+use Illuminate\Support\Carbon;
+
+/**
+ * Ekran Kontrole: sve što je palo ili nedostaje, s razlogom i linkom gdje se rješava.
+ * Ništa se ovdje ne popravlja automatski; svaka stavka vodi na mjesto gdje čovjek odlučuje.
+ */
+class ControlsService
+{
+    public function __construct(private readonly Settings $settings) {}
+
+    /**
+     * @return array{items: list<ControlItem>, info: array<string, mixed>}
+     */
+    public function collect(Organization $organization, Carbon $today): array
+    {
+        $orgId = $organization->id;
+        $items = [];
+
+        // 1. Izvodi na provjeri
+        $review = Statement::with('bankAccount')->whereHas('bankAccount', fn ($q) => $q->where('organization_id', $orgId))->where('status', Statement::STATUS_NEEDS_REVIEW)->orderBy('statement_date')->get();
+        foreach ($review as $s) {
+            $items[] = new ControlItem('statement_review', 'bad', 'Izvod na provjeri', sprintf('%s br. %s (%s): %s', $s->bankAccount->name, $s->statement_number, $s->statement_date->format('d.m.Y'), collect($s->failedControls())->pluck('message')->join(' ')), route('banking.statement', $s), 'Pregledaj i prihvati uz razlog');
+        }
+
+        // 2. Izvodi koji kasne ili nedostaju
+        $maxAge = (int) $this->settings->get(Settings::STATEMENT_MAX_AGE_DAYS, $orgId);
+        $accounts = BankAccount::with(['statements' => fn ($q) => $q->where('status', Statement::STATUS_ACCEPTED)->orderByDesc('statement_date')->limit(1)])->where('organization_id', $orgId)->where('is_active', true)->get();
+        foreach ($accounts as $a) {
+            $last = $a->statements->first();
+            $limit = max($maxAge, (int) $a->expected_statement_interval_days);
+            if (! $last) {
+                $items[] = new ControlItem('statement_missing', 'bad', 'Nema izvoda', sprintf('Račun %s nema nijedan prihvaćen izvod; plan ne može potvrditi saldo.', $a->name), route('banking.index'), 'Uvezi izvod');
+            } elseif (($age = (int) $last->statement_date->diffInDays($today)) > $limit) {
+                $items[] = new ControlItem('statement_stale', 'warn', 'Izvod kasni', sprintf('Račun %s: posljednji izvod %s (%d dana), dozvoljeno %d.', $a->name, $last->statement_date->format('d.m.Y'), $age, $limit), route('banking.account', $a), 'Uvezi novije izvode');
+            }
+        }
+
+        // 3. Transakcije bez protivvrijednosti u KM
+        $noBam = Transaction::where('organization_id', $orgId)->whereNull('amount_bam')->where('amount', '!=', 0)->count();
+        if ($noBam > 0) {
+            $items[] = new ControlItem('fx_missing', 'warn', 'Nedostaje kurs', sprintf('%d transakcija nema protivvrijednost u KM (nema kursa za taj dan). Zbirovi ih preskaču i broje odvojeno.', $noBam), route('banking.index'), 'Unesi kurs ili uvezi izvod s protivvrijednošću');
+        }
+
+        // 4. Neuparene i predložene transakcije
+        $open = Transaction::where('organization_id', $orgId)->where('kind', 'external')->selectRaw('match_status, count(*) as c')->groupBy('match_status')->pluck('c', 'match_status');
+        if (($open[PaymentMatcher::STATUS_SUGGESTED] ?? 0) > 0) {
+            $items[] = new ControlItem('match_suggested', 'warn', 'Prijedlozi uparivanja', sprintf('%d transakcija ima prijedlog fakture koji čeka potvrdu.', $open[PaymentMatcher::STATUS_SUGGESTED]), route('banking.reconciliation', ['status' => 'suggested']), 'Potvrdi ili odbij');
+        }
+        if (($open[PaymentMatcher::STATUS_UNMATCHED] ?? 0) > 0) {
+            $items[] = new ControlItem('match_unmatched', 'info', 'Neuparene transakcije', sprintf('%d eksternih transakcija bez kandidata (nepoznat partner ili nema broja fakture).', $open[PaymentMatcher::STATUS_UNMATCHED]), route('banking.reconciliation', ['status' => 'unmatched']), 'Upari ručno ili zanemari');
+        }
+
+        // 5. Mogući duplikati dokumenata
+        $dups = Document::with('partner')->where('organization_id', $orgId)->whereNotNull('possible_duplicate_of')->whereNotIn('status', [Document::STATUS_DUPLICATE, Document::STATUS_REJECTED])->get();
+        foreach ($dups as $d) {
+            $items[] = new ControlItem('document_duplicate', 'bad', 'Mogući duplikat', sprintf('Dokument #%d (%s, %s) liči na #%d.', $d->id, $d->partner?->name ?? 'nepoznat partner', $d->number ?? 'bez broja', $d->possible_duplicate_of), route('documents.show', $d), 'Uporedi i odluči');
+        }
+
+        // 6. Obaveze: neslaganje zbira, bez roka, dospjele, čekaju odobrenje predugo
+        $mismatch = Invoice::where('organization_id', $orgId)->whereNotNull('sum_mismatch_note')->where('sum_mismatch_note', 'not like', 'Objašnjeno:%')->whereNotIn('status', InvoiceStatus::CLOSED)->get();
+        foreach ($mismatch as $i) {
+            $items[] = new ControlItem('invoice_sum', 'bad', 'Zbir se ne slaže', sprintf('%s (%s): %s', $i->number, $i->partner?->name, $i->sum_mismatch_note), route('invoices.show', $i), 'Objasni razliku ili ispravi');
+        }
+        $noDue = Invoice::where('organization_id', $orgId)->whereNull('due_date')->whereNotIn('status', array_merge(InvoiceStatus::CLOSED, [InvoiceStatus::PAID, InvoiceStatus::RECONCILED]))->count();
+        if ($noDue > 0) {
+            $items[] = new ControlItem('invoice_no_due', 'warn', 'Obaveze bez roka', sprintf('%d otvorenih obaveza nema rok dospijeća; u planu stoje na današnjem danu.', $noDue), route('invoices.index', ['status' => 'open']), 'Unesi rok');
+        }
+        $overdue = Invoice::where('organization_id', $orgId)->whereIn('status', InvoiceStatus::OPEN_FOR_PAYMENT)->where('direction', 'payable')->whereDate('due_date', '<', $today->toDateString())->count();
+        if ($overdue > 0) {
+            $items[] = new ControlItem('invoice_overdue', 'warn', 'Dospjele obaveze', sprintf('%d odobrenih obaveza je prošlo rok, a nisu plaćene.', $overdue), route('plan.index'), 'Odluči u planu');
+        }
+        $stuck = Invoice::where('organization_id', $orgId)->where('status', InvoiceStatus::AWAITING_APPROVAL)->where('updated_at', '<', $today->copy()->subDays(3))->count();
+        if ($stuck > 0) {
+            $items[] = new ControlItem('invoice_stuck', 'warn', 'Odobrenje čeka', sprintf('%d obaveza čeka odobrenje duže od 3 dana.', $stuck), route('invoices.index', ['status' => InvoiceStatus::AWAITING_APPROVAL]), 'Odobri ili odbij');
+        }
+
+        // 7. Nepotvrđeni računi partnera koji se koriste na otvorenim obavezama
+        $unverified = PartnerBankAccount::with('partner')->whereHas('partner', fn ($q) => $q->where('organization_id', $orgId))->where('status', 'unverified')
+            ->whereHas('invoices', fn ($q) => $q->whereIn('status', array_merge(InvoiceStatus::OPEN_FOR_PAYMENT, [InvoiceStatus::VERIFIED, InvoiceStatus::AWAITING_APPROVAL])))->get();
+        foreach ($unverified as $acc) {
+            $items[] = new ControlItem('partner_account', 'bad', 'Nepotvrđen račun dobavljača', sprintf('%s: račun %s nije potvrđen drugim kanalom, a koristi se na otvorenoj obavezi.', $acc->partner->name, $acc->iban ?? $acc->account_number), route('invoices.index', ['q' => $acc->partner->name]), 'Potvrdi telefonom, ne mejlom');
+        }
+
+        // 8. OCR trajne greške i poslovi s greškom
+        $ocrFailed = OcrJob::whereHas('document', fn ($q) => $q->where('organization_id', $orgId))->where('status', OcrJob::STATUS_PERMANENT_FAILURE)->with('document')->get();
+        foreach ($ocrFailed->groupBy('document_id') as $docId => $jobs) {
+            $items[] = new ControlItem('ocr_failed', 'warn', 'OCR nije uspio', sprintf('Dokument #%d: stranice %s nisu pročitane (%s).', $docId, $jobs->pluck('page_no')->join(', '), $jobs->first()->error ?? 'bez poruke'), route('documents.show', $docId), 'Unesi polja ručno ili ponovo snimi');
+        }
+        $awaitingOcr = Document::where('organization_id', $orgId)->where('status', Document::STATUS_RECEIVED)->whereHas('ocrJobs', fn ($q) => $q->whereIn('status', [OcrJob::STATUS_QUEUED, OcrJob::STATUS_LEASED]))->count();
+        if ($awaitingOcr > 0) {
+            $items[] = new ControlItem('ocr_waiting', 'info', 'Čeka OCR', sprintf('%d dokumenata čeka OCR radnika.', $awaitingOcr), route('documents.index', ['status' => Document::STATUS_RECEIVED]), 'Provjeri da OCR radnik radi');
+        }
+        $failedJobs = JobRun::where('status', 'failed')->orderByDesc('updated_at')->limit(10)->get();
+        foreach ($failedJobs as $j) {
+            $items[] = new ControlItem('job_failed', 'bad', 'Posao nije uspio', sprintf('%s (pokušaja %d): %s', $j->type, $j->attempts, \Illuminate\Support\Str::limit($j->last_error ?? 'bez poruke', 160)), null, 'Vidi log, ponovi posao');
+        }
+
+        // 9. ERP razlike i zdravlje integracija
+        $erp = ErpDiscrepancy::where('status', 'open')->orderByDesc('created_at')->limit(50)->get();
+        foreach ($erp as $e) {
+            $items[] = new ControlItem('erp_discrepancy', 'warn', 'Razlika prema PANTHEON-u', sprintf('%s #%s, polje %s: u aplikaciji „%s“, u ERP-u „%s“.', class_basename($e->subject_type ?? 'zapis'), $e->subject_id, $e->field, $e->app_value, $e->erp_value), null, 'Riješi: ko je u pravu');
+        }
+        foreach (IntegrationHealth::where('status', '!=', 'ok')->get() as $h) {
+            $items[] = new ControlItem('integration', $h->status === 'error' ? 'bad' : 'warn', 'Integracija', sprintf('%s: %s (%s)', $h->integration, $h->message ?? $h->status, $h->last_success_at ? 'posljednji uspjeh '.$h->last_success_at->format('d.m.Y H:i') : 'nikad uspješno'), route('today'), 'Provjeri konektor');
+        }
+
+        // 10. Greška prognoze (posljednje izmjerene sedmice)
+        $errors = ForecastError::whereHas('snapshot', fn ($q) => $q->where('organization_id', $orgId))->orderByDesc('week_start')->limit(4)->get();
+        foreach ($errors as $e) {
+            $devIn = \App\Domain\Money\Money::sub($e->actual_inflow, $e->forecast_inflow);
+            $devOut = \App\Domain\Money\Money::sub($e->actual_outflow, $e->forecast_outflow);
+            $big = \App\Domain\Money\Money::cmp(\App\Domain\Money\Money::abs($devIn), '5000') > 0 || \App\Domain\Money\Money::cmp(\App\Domain\Money\Money::abs($devOut), '5000') > 0;
+            if ($big) {
+                $items[] = new ControlItem('forecast_error', 'info', 'Prognoza odstupa', sprintf('Sedmica od %s: prilivi %s prema planu %s, odlivi %s prema %s.', Carbon::parse($e->week_start)->format('d.m.'), \App\Domain\Money\Money::format($e->actual_inflow), \App\Domain\Money\Money::format($e->forecast_inflow), \App\Domain\Money\Money::format($e->actual_outflow), \App\Domain\Money\Money::format($e->forecast_outflow)), route('plan.index'), 'Provjeri pretpostavke scenarija');
+            }
+        }
+
+        $snapshot = ForecastSnapshot::where('organization_id', $orgId)->orderByDesc('as_of')->first();
+        $locks = PeriodLock::where('organization_id', $orgId)->orderByDesc('period_end')->limit(6)->get();
+
+        usort($items, fn (ControlItem $a, ControlItem $b) => [$a->severityRank(), $a->title] <=> [$b->severityRank(), $b->title]);
+
+        return [
+            'items' => $items,
+            'info' => [
+                'last_snapshot' => $snapshot?->as_of,
+                'locks' => $locks,
+                'counts' => ['bad' => count(array_filter($items, fn ($i) => $i->severity === 'bad')), 'warn' => count(array_filter($items, fn ($i) => $i->severity === 'warn')), 'info' => count(array_filter($items, fn ($i) => $i->severity === 'info'))],
+            ],
+        ];
+    }
+}

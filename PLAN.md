@@ -8,7 +8,7 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 - 🟨 GitHub repozitorij `finance-claude.wingsmedia.ba` (postoji; posljednji commiti čekaju push) i veza s Claude projektom (čeka `/send-to-project`)
 - ✅ Uloge, prava, MFA (TOTP), bez registracije, audit log
 - ✅ Demo seed sa sintetičkim podacima (org, korisnici, računi, 91 izvod, dokumenti, fakture, plan)
-- ✅ Navigacija: Danas | Fakture | Banke | Obaveze i naplata | Plan 13 sedmica | Postavke (Kontrole: ⬜, bez dugmeta dok ne nastane)
+- ✅ Navigacija: Danas | Fakture | Banke | Obaveze i naplata | Plan 13 sedmica | Kontrole | Postavke
 - ✅ UI usklađen sa wingsmedia.ba (logo, boje, zaobljena dugmad; font Klarna Greek čeka odobrenje za kopiranje fajlova)
 
 ## Faza 1 – svakodnevna upotreba (Ena i Miloš)
@@ -18,9 +18,9 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 - ✅ Fakture, predračuni, avansi, raspodjele, statusi, četiri oka, prag odobrenja
 - ✅ Banke: računi, limiti, uvoz izvoda iz fajla (UI i komanda); parser NLB PDF potvrđen na stvarnim primjerima; ASA ⛔ (čeka primjere)
 - ✅ Kontrole salda, duplikati izvoda, vlastiti transferi, konverzije, kretanje novca
-- ⬜ Uparivanje plaćanja i faktura (automatski prijedlozi); ručne raspodjele postoje u domenu
+- ✅ Uparivanje plaćanja i faktura: automatski uz referencu + partner + iznos, prijedlozi za ostalo, ručno uparivanje i zanemarivanje uz razlog
 - ✅ Plan 13 sedmica, scenariji, „koliko smijem danas“, red odluka, 18 mjeseci, snimci i greška prognoze
-- ✅ Ekran Danas; ⬜ ekran Kontrole
+- ✅ Ekrani Danas i Kontrole (izuzeci s razlogom i linkom, zatvoreni periodi)
 - ⛔ Mail ingest (Microsoft Graph) (čeka registraciju aplikacije u Entra ID, `docs/M365.md`)
 - ✅ PANTHEON: format paketa, HMAC prijem, uvoz iz fajla, konektor; ⛔ pogledi `wf.*` i API adapter (čeka rezultate upita iz `docs/PANTHEON.md`)
 - 🟨 Obavezni testovi iz CODEX.md: 1–8 pokriveni; 9 (PANTHEON uparivanje) čeka podatke

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Invoice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -47,5 +48,10 @@ class PartnerBankAccount extends Model
         $n = strtoupper(preg_replace('/\s+/', '', $iban) ?? '');
 
         return $n === '' ? null : $n;
+    }
+
+    public function invoices(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Invoice::class, 'partner_bank_account_id');
     }
 }
