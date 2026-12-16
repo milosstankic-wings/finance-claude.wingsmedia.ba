@@ -100,3 +100,4 @@
 - Plate i doprinosi se čitaju s izvoda (nove vrste transakcija `payroll`, `payroll_contrib`); ručna oznaka na ekranu računa; `php artisan banking:reclassify` primjenjuje pravila na ranije izvode.
 - Ispravljeno: plate su se mogle vidjeti bez prava u redu odluka i u upozorenjima plana; kašnjenje je bilo manje za jedan dan (ponoć u Sarajevu naspram datuma iz baze).
 - Sedmični i mjesečni zbirovi plana i dalje sadrže plate, i za korisnike koji plate ne vide pojedinačno.
+- Demo na cPanel-u ažuriran na 1063d5d (16.12.2026 u 23:43); kopija baze i koda prije ažuriranja je na serveru.

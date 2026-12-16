@@ -71,6 +71,7 @@ Nova verzija, kroz File Manager i Terminal:
 2. `cp -p database/database.sqlite database/prije-$(date +%Y%m%d%H%M).sqlite`
 3. Raspakuj preko postojećeg. Paket ne smije sadržati `.env`, `database/database.sqlite`, `storage/` ni `public/.htaccess` (cPanel u njega dopisuje PHP podešavanja).
 4. `php artisan optimize:clear` (stari keš konfiguracije ne vidi nove postavke), `php artisan migrate --force`, po potrebi samo novi demo seeder (`php artisan db:seed --class=… --force`), zatim `php artisan optimize`.
-5. Provjeri `/up`, prijavu i ekrane koji su mijenjani.
+5. Ako su mijenjana pravila za vrste transakcija: `php artisan banking:reclassify`.
+6. Provjeri `/up`, prijavu i ekrane koji su mijenjani.
 
 PHP verzija se ne mijenja: dijele je webshopovi na istom nalogu.
