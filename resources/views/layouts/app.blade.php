@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="sr-Latn">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'Wings Finance') · Wings Finance</title>
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ config('app.asset_version', '1') }}">
+</head>
+<body>
+@php
+    $nav = [
+        ['today', 'Danas', null],
+        ['documents.index', 'Fakture', \App\Domain\Access\Permissions::DOCUMENTS_VIEW],
+        ['banking.index', 'Banke', \App\Domain\Access\Permissions::BANK_VIEW],
+        ['invoices.index', 'Obaveze i naplata', \App\Domain\Access\Permissions::INVOICES_VIEW],
+        ['plan.index', 'Plan 13 sedmica', \App\Domain\Access\Permissions::PLAN_VIEW],
+        ['controls.index', 'Kontrole', \App\Domain\Access\Permissions::CONTROLS_VIEW],
+        ['settings.index', 'Postavke', null],
+    ];
+@endphp
+<header class="topbar">
+    <div class="topbar-inner">
+        <a class="brand" href="{{ route('today') }}"><img src="{{ asset('img/wings-media-logo.svg') }}" alt="Wings Media"><span>Finance</span></a>
+        <nav class="nav" aria-label="Glavna navigacija">
+            @foreach ($nav as [$route, $label, $perm])
+                @if (\Illuminate\Support\Facades\Route::has($route) && ($perm === null || auth()->user()?->can($perm)))
+                    <a href="{{ route($route) }}" class="{{ request()->routeIs(str_replace('.index', '', $route).'*') ? 'active' : '' }}">{{ $label }}</a>
+                @endif
+            @endforeach
+        </nav>
+        <div class="user">
+            <span class="desktop-only muted">{{ auth()->user()?->name }}</span>
+            <form method="POST" action="{{ route('logout') }}">@csrf<button class="btn small" type="submit">Odjava</button></form>
+        </div>
+    </div>
+</header>
+<main>
+    @if (session('status'))<div class="alert ok">{{ session('status') }}</div>@endif
+    @if (session('warning'))<div class="alert warn">{{ session('warning') }}</div>@endif
+    @if (session('error'))<div class="alert bad">{{ session('error') }}</div>@endif
+    @if ($errors->any())<div class="alert bad"><ul style="margin:0;padding-left:1.2rem">@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>@endif
+    @yield('content')
+</main>
+<footer>Wings Finance · demo sa sintetičkim podacima · podaci osvježeni {{ now()->timezone('Europe/Sarajevo')->format('d.m.Y H:i') }}</footer>
+@stack('scripts')
+</body>
+</html>

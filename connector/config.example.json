@@ -1,0 +1,17 @@
+{
+  "source": "pantheon",
+  "api_base": "https://finance-claude.wingsmedia.ba",
+  "secret": "<tajna iz: php artisan erp:source>",
+  "batch_size": 2000,
+  "sql": {
+    "connection_string": "Server=SERVER\\DATALAB;Database=WINGSMEDIA;User Id=wings_finance_ro;Password=<lozinka>;Encrypt=True;TrustServerCertificate=True"
+  },
+  "entities": [
+    { "name": "partner",     "view": "wf.partneri",            "id_column": "source_id", "modified_column": "modified_at", "version_column": "source_version" },
+    { "name": "fx_rate",     "view": "wf.kursna_lista",        "id_column": "source_id", "modified_column": "modified_at", "version_column": null },
+    { "name": "invoice_in",  "view": "wf.ulazne_fakture",      "id_column": "source_id", "modified_column": "modified_at", "version_column": "source_version" },
+    { "name": "invoice_out", "view": "wf.izlazne_fakture",     "id_column": "source_id", "modified_column": "modified_at", "version_column": "source_version" },
+    { "name": "open_item",   "view": "wf.otvorene_stavke",     "id_column": "source_id", "modified_column": "modified_at", "version_column": null },
+    { "name": "period_lock", "view": "wf.zakljucani_periodi",  "id_column": "source_id", "modified_column": "modified_at", "version_column": null }
+  ]
+}

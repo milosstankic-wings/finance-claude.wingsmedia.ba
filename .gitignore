@@ -29,3 +29,9 @@ Thumbs.db
 # stvarni dokumenti i izvodi: nikad u repozitorij
 /samples/private/
 /database/database.sqlite
+
+# konektor: tajne i stanje
+/connector/config.json
+/connector/state.json
+/connector/connector.log
+/connector/last-package.json

@@ -1,0 +1,413 @@
+<?php
+
+namespace App\Domain\Banking\Pdf;
+
+/**
+ * Vlastiti minimalni ekstraktor teksta za jednostavne PDF-ove (npr. NLB izvodi koje generiše Oracle AS-PDF):
+ * nekomprimovani ili FlateDecode tokovi sadržaja, tekst kroz Td/TD/Tm + Tj/TJ, fontovi sa WinAnsiEncoding.
+ *
+ * Potvrđeno na primjerima NLB izvoda (AS-PDF 0.3.0): svaki tekst je u svom BT…ET bloku sa apsolutnom
+ * pozicijom „x y Td (tekst) Tj“. smalot/pdfparser te fajlove ne čita (prazan objekat „6 0 obj / endobj“),
+ * a hosting ne mora imati poppler, zato postoji ovaj put. Nije opšti PDF parser: za nepoznate strukture vraća null.
+ */
+final class SimplePdfTextExtractor
+{
+    public const NAME = 'simple';
+
+    /** Širina jednog znaka u tačkama pri pretvaranju pozicije u kolonu teksta. */
+    private const CHAR_WIDTH_PT = 4.5;
+
+    public function extract(string $path): ?PdfTextResult
+    {
+        $raw = @file_get_contents($path);
+        if ($raw === false || ! str_starts_with($raw, '%PDF')) {
+            return null;
+        }
+
+        $objects = $this->parseObjects($raw);
+        if ($objects === []) {
+            return null;
+        }
+
+        $pageIds = $this->pageOrder($objects);
+        if ($pageIds === []) {
+            return null;
+        }
+
+        $tokens = [];
+        $pageNo = 0;
+        foreach ($pageIds as $pid) {
+            $pageNo++;
+            $dict = $objects[$pid]['dict'];
+            $contentIds = [];
+            if (preg_match('/\/Contents\s*\[([^\]]*)\]/', $dict, $m)) {
+                preg_match_all('/(\d+)\s+0\s+R/', $m[1], $refs);
+                $contentIds = array_map('intval', $refs[1]);
+            } elseif (preg_match('/\/Contents\s*(\d+)\s+0\s+R/', $dict, $m)) {
+                $contentIds = [(int) $m[1]];
+            }
+            foreach ($contentIds as $cid) {
+                if (! isset($objects[$cid])) {
+                    continue;
+                }
+                $stream = $this->decodeStream($objects[$cid]);
+                if ($stream === null) {
+                    continue;
+                }
+                foreach ($this->textOperations($stream) as [$x, $y, $text]) {
+                    $tokens[] = ['page' => $pageNo, 'x' => $x, 'y' => $y, 'text' => $text];
+                }
+            }
+        }
+
+        if ($tokens === []) {
+            return null;
+        }
+
+        return new PdfTextResult($this->render($tokens), $pageNo, self::NAME, $tokens);
+    }
+
+    /**
+     * @return array<int, array{dict:string, stream:?string, offset:int}>
+     */
+    private function parseObjects(string $raw): array
+    {
+        $objects = [];
+        $offset = 0;
+        while (preg_match('/(?<![0-9])(\d+)\s+0\s+obj\b/', $raw, $m, PREG_OFFSET_CAPTURE, $offset)) {
+            $id = (int) $m[1][0];
+            $start = $m[0][1] + strlen($m[0][0]);
+            $dictEnd = strpos($raw, 'endobj', $start);
+            if ($dictEnd === false) {
+                break;
+            }
+            $streamPos = strpos($raw, 'stream', $start);
+            $dict = '';
+            $stream = null;
+            if ($streamPos !== false && $streamPos < $dictEnd) {
+                $dict = substr($raw, $start, $streamPos - $start);
+                $dataStart = $streamPos + 6;
+                if (substr($raw, $dataStart, 2) === "\r\n") {
+                    $dataStart += 2;
+                } elseif (substr($raw, $dataStart, 1) === "\n") {
+                    $dataStart += 1;
+                }
+                $length = null;
+                if (preg_match('/\/Length\s+(\d+)(?!\s+0\s+R)/', $dict, $lm)) {
+                    $length = (int) $lm[1];
+                }
+                if ($length === null) {
+                    $endStream = strpos($raw, 'endstream', $dataStart);
+                    $length = $endStream === false ? 0 : $endStream - $dataStart;
+                }
+                $stream = substr($raw, $dataStart, $length);
+                $dictEnd = strpos($raw, 'endobj', $dataStart + $length) ?: $dictEnd;
+            } else {
+                $dict = substr($raw, $start, $dictEnd - $start);
+            }
+            $objects[$id] = ['dict' => trim($dict), 'stream' => $stream, 'offset' => $m[0][1]];
+            $offset = $dictEnd + 6;
+        }
+
+        return $objects;
+    }
+
+    /** @param array<int, array{dict:string, stream:?string, offset:int}> $objects */
+    private function pageOrder(array $objects): array
+    {
+        $kidsOf = function (int $id) use ($objects, &$kidsOf): array {
+            $dict = $objects[$id]['dict'] ?? '';
+            if (preg_match('/\/Type\s*\/Page\b(?!s)/', $dict)) {
+                return [$id];
+            }
+            if (! preg_match('/\/Kids\s*\[([^\]]*)\]/', $dict, $m)) {
+                return [];
+            }
+            preg_match_all('/(\d+)\s+0\s+R/', $m[1], $refs);
+            $out = [];
+            foreach ($refs[1] as $kid) {
+                foreach ($kidsOf((int) $kid) as $p) {
+                    $out[] = $p;
+                }
+            }
+
+            return $out;
+        };
+
+        foreach ($objects as $id => $o) {
+            if (preg_match('/\/Type\s*\/Catalog\b/', $o['dict']) && preg_match('/\/Pages\s+(\d+)\s+0\s+R/', $o['dict'], $m)) {
+                return $kidsOf((int) $m[1]);
+            }
+        }
+        // bez kataloga: sve stranice redom kako se pojavljuju
+        $pages = [];
+        foreach ($objects as $id => $o) {
+            if (preg_match('/\/Type\s*\/Page\b(?!s)/', $o['dict'])) {
+                $pages[] = $id;
+            }
+        }
+
+        return $pages;
+    }
+
+    /** @param array{dict:string, stream:?string} $object */
+    private function decodeStream(array $object): ?string
+    {
+        if ($object['stream'] === null) {
+            return null;
+        }
+        if (preg_match('/\/Filter\s*\/?\s*\[?\s*\/FlateDecode/', $object['dict'])) {
+            $data = @gzuncompress($object['stream']);
+            if ($data === false) {
+                $data = @gzinflate(substr($object['stream'], 2));
+            }
+
+            return $data === false ? null : $data;
+        }
+        if (preg_match('/\/Filter/', $object['dict'])) {
+            return null; // drugi filteri nisu podržani
+        }
+
+        return $object['stream'];
+    }
+
+    /**
+     * @return list<array{0:float,1:float,2:string}>
+     */
+    private function textOperations(string $stream): array
+    {
+        $out = [];
+        if (! preg_match_all('/BT(.*?)ET/s', $stream, $blocks)) {
+            return $out;
+        }
+        foreach ($blocks[1] as $block) {
+            $x = 0.0;
+            $y = 0.0;
+            $lineX = 0.0;
+            $lineY = 0.0;
+            $pos = 0;
+            $len = strlen($block);
+            $operands = [];
+            while ($pos < $len) {
+                $c = $block[$pos];
+                if (ctype_space($c)) {
+                    $pos++;
+
+                    continue;
+                }
+                if ($c === '(') {
+                    [$str, $pos] = $this->readString($block, $pos);
+                    $operands[] = ['str', $str];
+
+                    continue;
+                }
+                if ($c === '[') {
+                    [$arr, $pos] = $this->readArray($block, $pos);
+                    $operands[] = ['arr', $arr];
+
+                    continue;
+                }
+                if ($c === '/') {
+                    preg_match('/\/[^\s\/\[\]()<>]*/', $block, $m, 0, $pos);
+                    $pos += strlen($m[0]);
+                    $operands[] = ['name', $m[0]];
+
+                    continue;
+                }
+                if (preg_match('/[-+.0-9]+/A', $block, $m, 0, $pos)) {
+                    $pos += strlen($m[0]);
+                    $operands[] = ['num', (float) $m[0]];
+
+                    continue;
+                }
+                if (preg_match('/[A-Za-z\'"*]+/A', $block, $m, 0, $pos)) {
+                    $pos += strlen($m[0]);
+                    $op = $m[0];
+                    switch ($op) {
+                        case 'Td':
+                        case 'TD':
+                            $nums = $this->numbers($operands, 2);
+                            $lineX += $nums[0];
+                            $lineY += $nums[1];
+                            $x = $lineX;
+                            $y = $lineY;
+                            break;
+                        case 'Tm':
+                            $nums = $this->numbers($operands, 6);
+                            $lineX = $x = $nums[4];
+                            $lineY = $y = $nums[5];
+                            break;
+                        case 'T*':
+                            $x = $lineX;
+                            break;
+                        case 'Tj':
+                        case '\'':
+                        case '"':
+                            $last = end($operands);
+                            if ($last && $last[0] === 'str') {
+                                $text = $this->decodeText($last[1]);
+                                if (trim($text) !== '') {
+                                    $out[] = [$x, $y, $text];
+                                }
+                            }
+                            break;
+                        case 'TJ':
+                            $last = end($operands);
+                            if ($last && $last[0] === 'arr') {
+                                $text = '';
+                                foreach ($last[1] as $part) {
+                                    if ($part[0] === 'str') {
+                                        $text .= $this->decodeText($part[1]);
+                                    } elseif ($part[0] === 'num' && $part[1] < -200) {
+                                        $text .= ' ';
+                                    }
+                                }
+                                if (trim($text) !== '') {
+                                    $out[] = [$x, $y, $text];
+                                }
+                            }
+                            break;
+                    }
+                    $operands = [];
+
+                    continue;
+                }
+                $pos++;
+            }
+        }
+
+        return $out;
+    }
+
+    private function numbers(array $operands, int $count): array
+    {
+        $nums = array_values(array_filter($operands, fn ($o) => $o[0] === 'num'));
+        $nums = array_map(fn ($o) => $o[1], array_slice($nums, -$count));
+
+        return array_pad($nums, $count, 0.0);
+    }
+
+    /** @return array{0:string,1:int} */
+    private function readString(string $s, int $pos): array
+    {
+        $depth = 0;
+        $out = '';
+        $len = strlen($s);
+        for ($i = $pos; $i < $len; $i++) {
+            $c = $s[$i];
+            if ($c === '\\') {
+                $n = $s[$i + 1] ?? '';
+                if ($n !== '' && ctype_digit($n)) {
+                    preg_match('/[0-7]{1,3}/A', $s, $m, 0, $i + 1);
+                    $out .= chr(octdec($m[0]));
+                    $i += strlen($m[0]);
+                } else {
+                    $out .= match ($n) {
+                        'n' => "\n", 'r' => "\r", 't' => "\t", 'b' => "\x08", 'f' => "\x0c",
+                        default => $n,
+                    };
+                    $i++;
+                }
+
+                continue;
+            }
+            if ($c === '(') {
+                if ($depth > 0) {
+                    $out .= $c;
+                }
+                $depth++;
+
+                continue;
+            }
+            if ($c === ')') {
+                $depth--;
+                if ($depth === 0) {
+                    return [$out, $i + 1];
+                }
+                $out .= $c;
+
+                continue;
+            }
+            $out .= $c;
+        }
+
+        return [$out, $len];
+    }
+
+    /** @return array{0:list<array{0:string,1:mixed}>,1:int} */
+    private function readArray(string $s, int $pos): array
+    {
+        $items = [];
+        $pos++;
+        $len = strlen($s);
+        while ($pos < $len) {
+            $c = $s[$pos];
+            if ($c === ']') {
+                return [$items, $pos + 1];
+            }
+            if ($c === '(') {
+                [$str, $pos] = $this->readString($s, $pos);
+                $items[] = ['str', $str];
+
+                continue;
+            }
+            if (preg_match('/[-+.0-9]+/A', $s, $m, 0, $pos)) {
+                $items[] = ['num', (float) $m[0]];
+                $pos += strlen($m[0]);
+
+                continue;
+            }
+            $pos++;
+        }
+
+        return [$items, $pos];
+    }
+
+    private function decodeText(string $bytes): string
+    {
+        $utf8 = @iconv('CP1252', 'UTF-8//IGNORE', $bytes);
+
+        return $utf8 === false ? $bytes : $utf8;
+    }
+
+    /**
+     * Prevodi pozicionirane tokene u tekst sličan „pdftotext -layout“: redovi po y (od vrha), kolone po x.
+     *
+     * @param  list<array{page:int,x:float,y:float,text:string}>  $tokens
+     */
+    public function render(array $tokens): string
+    {
+        $pages = [];
+        foreach ($tokens as $t) {
+            $pages[$t['page']][] = $t;
+        }
+        ksort($pages);
+        $out = [];
+        foreach ($pages as $pageTokens) {
+            $rows = [];
+            foreach ($pageTokens as $t) {
+                $key = (int) round($t['y'] / 2.0); // tolerancija ±1pt
+                $rows[$key][] = $t;
+            }
+            krsort($rows);
+            $lines = [];
+            foreach ($rows as $row) {
+                usort($row, fn ($a, $b) => $a['x'] <=> $b['x']);
+                $line = '';
+                foreach ($row as $t) {
+                    $col = (int) round($t['x'] / self::CHAR_WIDTH_PT);
+                    if (strlen($line) < $col) {
+                        $line = str_pad($line, $col);
+                    } elseif ($line !== '') {
+                        $line .= ' ';
+                    }
+                    $line .= $t['text'];
+                }
+                $lines[] = rtrim($line);
+            }
+            $out[] = implode("\n", $lines);
+        }
+
+        return implode("\n\f\n", $out)."\n";
+    }
+}

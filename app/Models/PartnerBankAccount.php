@@ -5,8 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/** Račun dobavljača je verzionisan; promjena računa blokira odobrenje do nezavisne provjere (codex 4.1.5). */
 class PartnerBankAccount extends Model
 {
+    public const STATUS_UNVERIFIED = 'unverified';
+    public const STATUS_VERIFIED = 'verified';
+    public const STATUS_REPLACED = 'replaced';
+    public const STATUS_REJECTED = 'rejected';
+
     protected $table = 'partner_bank_accounts';
 
     protected $guarded = [];
@@ -31,5 +37,15 @@ class PartnerBankAccount extends Model
     public function verifiedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    public static function normalizeIban(?string $iban): ?string
+    {
+        if ($iban === null) {
+            return null;
+        }
+        $n = strtoupper(preg_replace('/\s+/', '', $iban) ?? '');
+
+        return $n === '' ? null : $n;
     }
 }

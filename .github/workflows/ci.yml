@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: bcmath, intl, pdo_sqlite, sqlite3, gd, zip, mbstring
+          coverage: none
+      - name: Composer install
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Priprema okruženja
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          touch database/database.sqlite
+      - name: Testovi
+        run: php artisan test --compact
+
+  release-package:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: bcmath, intl, gd, zip, mbstring
+      - name: Composer install (bez dev paketa)
+        run: composer install --no-interaction --prefer-dist --no-progress --no-dev --optimize-autoloader
+      - name: Paket za cPanel (vendor uključen, bez .env i privatnih fajlova)
+        run: |
+          mkdir -p dist
+          zip -qr dist/wings-finance-${GITHUB_SHA::7}.zip . -x '.git/*' '.github/*' 'tests/*' 'samples/*' 'node_modules/*' '.env' 'storage/app/private/*' 'database/database.sqlite'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wings-finance-package
+          path: dist/*.zip
+          retention-days: 14
