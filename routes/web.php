@@ -2,6 +2,9 @@
 
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+// Navigacija prve verzije: Danas | Fakture | Banke | Obaveze i naplata | Plan 13 sedmica | Kontrole | Postavke
+foreach (['auth', 'today', 'documents', 'invoices', 'banking', 'plan', 'controls', 'settings'] as $module) {
+    require __DIR__.'/modules/'.$module.'.php';
+}
+
+Route::get('/', fn () => redirect()->route('today'))->middleware('auth');
