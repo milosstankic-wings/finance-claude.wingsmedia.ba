@@ -26,6 +26,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class BankingController extends Controller
 {
+    public const MANUAL_KINDS = ['external' => 'obično plaćanje', 'payroll' => 'plata', 'payroll_contrib' => 'doprinosi na plate'];
+
     public function index(Request $request, CreditPosition $credit): View
     {
         abort_unless($request->user()->can(Permissions::BANK_VIEW), 403);
@@ -115,6 +117,22 @@ class BankingController extends Controller
         return redirect()->route('banking.statement', $statement)->with('status', 'Izvod prihvaćen uz razlog. Zabilježeno u audit.');
     }
 
+    /** Ručno određena vrsta: pravila je više ne mijenjaju. Uparene i povezane transakcije se prvo moraju razvezati. */
+    public function setKind(Request $request, Transaction $transaction): RedirectResponse
+    {
+        abort_unless($request->user()->can(Permissions::BANK_RECONCILE), 403);
+        abort_unless($transaction->organization_id === $request->user()->organization_id, 404);
+        $data = $request->validate(['kind' => 'required|in:'.implode(',', array_keys(self::MANUAL_KINDS))]);
+        if ($transaction->transfer_link_id !== null || ! in_array($transaction->match_status, ['unmatched', 'suggested'], true)) {
+            return back()->with('error', 'Transakcija je već uparena, pa se vrsta ne može promijeniti.');
+        }
+        $old = $transaction->only(['kind', 'classified_by']);
+        $transaction->forceFill(['kind' => $data['kind'], 'flow_class' => \App\Domain\Banking\TransactionClassifier::KIND_FLOW[$data['kind']], 'classified_by' => 'user', 'match_status' => 'unmatched'])->save();
+        app(\App\Domain\Audit\Audit::class)->record('transaction.kind_changed', $transaction, $old, $transaction->only(['kind', 'classified_by']), null, $request->user()->id);
+
+        return back()->with('status', 'Vrsta transakcije: '.self::MANUAL_KINDS[$data['kind']].'.');
+    }
+
     public function account(Request $request, BankAccount $account, CreditPosition $credit): View|StreamedResponse
     {
         abort_unless($request->user()->can(Permissions::BANK_VIEW), 403);
@@ -144,6 +162,8 @@ class BankingController extends Controller
             'to' => $to,
             'kind' => $kind,
             'transactions' => $transactions->paginate(100)->withQueryString(),
+            'canSetKind' => $request->user()->can(Permissions::BANK_RECONCILE),
+            'manualKinds' => self::MANUAL_KINDS,
             'kinds' => Transaction::where('bank_account_id', $account->id)->distinct()->orderBy('kind')->pluck('kind'),
         ]);
     }

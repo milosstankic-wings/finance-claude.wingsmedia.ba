@@ -24,7 +24,9 @@
             @forelse ($transactions as $t)
                 <tr><td class="small">{{ $t->booked_on->format('d.m.Y') }}</td><td class="small">{{ $t->counterparty_name ?: $t->description }}@if ($t->counterparty_name && $t->description)<div class="muted">{{ \Illuminate\Support\Str::limit($t->description, 90) }}</div>@endif</td>
                     <td class="num {{ Money::cmp($t->amount, '0') < 0 ? 'error' : '' }}">{{ Money::format($t->amount, null) }}</td><td class="num small">{{ $t->amount_bam !== null ? Money::format($t->amount_bam, null) : '—' }}</td>
-                    <td class="small">{{ $t->kind }}@if ($t->transfer_link_id) <span class="badge muted">upareno</span>@endif</td>
+                    <td class="small">@if ($canSetKind && isset($manualKinds[$t->kind]) && Money::cmp($t->amount, '0') < 0 && in_array($t->match_status, ['unmatched', 'suggested'], true))
+                        <form method="POST" action="{{ route('banking.kind', $t) }}" class="actions-row">@csrf<select name="kind" aria-label="Vrsta transakcije">@foreach ($manualKinds as $k => $l)<option value="{{ $k }}" @selected($t->kind === $k)>{{ $l }}</option>@endforeach</select><button class="btn small">Sačuvaj</button></form>
+                        @else{{ $manualKinds[$t->kind] ?? $t->kind }}@endif @if ($t->transfer_link_id) <span class="badge muted">upareno</span>@endif</td>
                     <td class="small">@if ($t->statement)<a href="{{ route('banking.statement', $t->statement) }}">{{ $t->statement->statement_number }}</a>@endif</td></tr>
             @empty
                 <tr><td colspan="6" class="muted">Nema transakcija u periodu.</td></tr>

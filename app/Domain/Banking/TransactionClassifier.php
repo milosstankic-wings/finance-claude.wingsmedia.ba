@@ -10,7 +10,7 @@ use Illuminate\Support\Str;
  * Klasifikacija transakcije po opisu (pravila iz config/banking.php). Korisnik može ručno promijeniti vrstu
  * (classified_by = user) i tada je pravila više ne diraju.
  *
- * kind: external, internal_transfer, fx_conversion, fx_revaluation, fee, interest, loan_drawdown, loan_principal, owner, cash, unclassified
+ * kind: external, payroll, payroll_contrib, internal_transfer, fx_conversion, fx_revaluation, fee, interest, loan_drawdown, loan_principal, owner, cash, unclassified
  * flow_class: operating, investing, financing, owner, internal, noncash, unclassified
  */
 class TransactionClassifier
@@ -21,6 +21,8 @@ class TransactionClassifier
         'fx_conversion' => 'internal',
         'fx_revaluation' => 'noncash',
         'fee' => 'operating',
+        'payroll' => 'operating',
+        'payroll_contrib' => 'operating',
         'interest' => 'operating',
         'loan_drawdown' => 'financing',
         'loan_principal' => 'financing',
@@ -37,6 +39,14 @@ class TransactionClassifier
 
         if (Money::isZero($tx->amount) && $this->matches($desc, $keywords['fx_revaluation'] ?? [])) {
             return ['kind' => 'fx_revaluation', 'flow_class' => 'noncash'];
+        }
+        if (Money::cmp($tx->amount, '0') < 0 && ! $this->matches($desc, $keywords['payroll_exclude'] ?? [])) {
+            foreach (['payroll_contrib', 'payroll'] as $kind) {
+                $pattern = config('banking.payroll_patterns.'.$kind);
+                if ($pattern && preg_match($pattern, $desc)) {
+                    return ['kind' => $kind, 'flow_class' => self::KIND_FLOW[$kind]];
+                }
+            }
         }
         foreach (['loan_principal', 'loan_drawdown', 'interest', 'fee', 'owner', 'fx_conversion', 'internal_transfer'] as $kind) {
             if ($this->matches($desc, $keywords[$kind] ?? [])) {

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Plate i fiksni troškovi: jednom uneseni, sami prave odlive u planu za narednih 18 mjeseci.
+ * Fiksni troškovi (osim plata, koje dolaze s izvoda: PayrollFromStatements): jednom uneseni, sami prave odlive u planu za narednih 18 mjeseci.
  * Iznos se mijenja novom verzijom s datumom važenja. Nepoznat iznos ne ulazi u plan i prijavljuje se.
  * Jedno dospijeće = jedan plan događaj (ključ: trošak + due_on); ručna odluka o datumu ili djelimičnom plaćanju se poštuje.
  */
@@ -28,7 +28,7 @@ class RecurringCosts
 
     /** Vrste su ujedno vrste plan događaja; porezi se vode na ekranu Porezi. */
     public const KINDS = [
-        'payroll' => 'Plate i doprinosi', 'rent' => 'Najam', 'loan_principal' => 'Rata kredita ili lizinga', 'utilities' => 'Struja, voda, grijanje',
+        'rent' => 'Najam', 'loan_principal' => 'Rata kredita ili lizinga', 'utilities' => 'Struja, voda, grijanje',
         'telecom' => 'Telefon i internet', 'subscription' => 'Programi i pretplate', 'services' => 'Knjigovođa i druge usluge', 'insurance' => 'Osiguranje',
         'marketing' => 'Oglasi', 'transport' => 'Prevoz i vozila', 'owner' => 'Isplata vlasniku', 'other' => 'Ostalo',
     ];
@@ -47,7 +47,7 @@ class RecurringCosts
             unset($data['amount']);
             $cost = RecurringCost::create($data + ['organization_id' => $organization->id, 'created_by' => $by?->id]);
             $cost->amounts()->create(['valid_from' => $cost->first_due_on->toDateString(), 'amount' => $amount, 'created_by' => $by?->id]);
-            // Iznos plate se ne upisuje u evidenciju promjena: nju čitaju i korisnici bez prava na plate.
+            // Iznos se ne upisuje u evidenciju promjena: isplate vlasniku smije vidjeti samo ko ima pravo na njih.
             $this->audit->record('recurring_cost.created', $cost, null, ['kind' => $cost->kind, 'interval_months' => $cost->interval_months], null, $by?->id);
 
             return $cost;
@@ -223,10 +223,9 @@ class RecurringCosts
             ->filter(fn ($c) => $c->isActiveOn($today) && $this->currentAmount($c, $today) === null)->count();
     }
 
-    public function hasPayroll(Organization $organization, Carbon $today): bool
+    public function hasPayroll(Organization $organization): bool
     {
-        return PlanEvent::where('organization_id', $organization->id)->where('kind', 'payroll')->whereIn('status', ['planned', 'overdue'])->exists()
-            || RecurringCost::where('organization_id', $organization->id)->where('kind', 'payroll')->get()->contains(fn ($c) => $c->isActiveOn($today));
+        return PlanEvent::where('organization_id', $organization->id)->where('kind', 'payroll')->whereIn('status', ['planned', 'overdue'])->exists();
     }
 
     /** @return list<Carbon> dan u mjesecu iz prvog dospijeća; u kraćem mjesecu posljednji dan */

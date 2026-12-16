@@ -22,7 +22,7 @@ class TreasuryDemoSeeder extends Seeder
 
         $costs = app(\App\Domain\Treasury\RecurringCosts::class);
         foreach ([
-            ['payroll', 10, '18500.00', 'Plate i doprinosi', false], ['rent', 1, '2400.00', 'Najam poslovnog prostora', false], ['loan_principal', 15, '5150.00', 'Rata kredita ASA (hala)', false],
+            ['rent', 1, '2400.00', 'Najam poslovnog prostora', false], ['loan_principal', 15, '5150.00', 'Rata kredita ASA (hala)', false],
             ['subscription', 5, '380.00', 'Pretplate (softver, hosting)', false], ['marketing', 25, '3500.00', 'Meta/Google oglasi', true],
         ] as [$kind, $day, $amount, $name, $estimate]) {
             if (! \App\Models\RecurringCost::where('organization_id', $org->id)->where('kind', $kind)->where('name', $name)->exists()) {
@@ -32,7 +32,7 @@ class TreasuryDemoSeeder extends Seeder
             }
         }
         PlanEvent::where('organization_id', $org->id)->whereIn('source_type', ['demo:payroll', 'demo:rent', 'demo:loan_principal', 'demo:loan_interest', 'demo:subscription', 'demo:marketing'])
-            ->whereIn('status', ['planned', 'overdue'])->update(['status' => 'cancelled', 'note' => 'Zamijenjeno fiksnim troškom']);
+            ->whereIn('status', ['planned', 'overdue'])->update(['status' => 'cancelled', 'note' => 'Zamijenjeno fiksnim troškom ili platom s izvoda']);
 
         $templates = [
             // vrsta, dan u mjesecu, iznos (negativno = odliv), naslov, certainty

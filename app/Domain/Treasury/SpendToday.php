@@ -34,8 +34,8 @@ class SpendToday
         $missing = $this->missingInputs($organization, $forecast, $today);
         $explanation = [];
         $warnings = $forecast->warnings;
-        if (! app(RecurringCosts::class)->hasPayroll($organization, $today)) {
-            $warnings[] = 'U planu nema plata: unesi ih na ekranu Fiksni troškovi, inače je ovaj iznos previsok.';
+        if (! app(RecurringCosts::class)->hasPayroll($organization)) {
+            $warnings[] = 'U planu nema plata jer nisu prepoznate ni na jednom izvodu: ovaj iznos je previsok.';
         }
 
         $payoutAccount = $this->payoutAccount($organization, $payoutAccountId, $consolidation);

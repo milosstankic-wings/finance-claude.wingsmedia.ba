@@ -1,16 +1,40 @@
 @extends('layouts.app')
 @section('title', 'Fiksni troškovi')
 @section('content')
-    @php use App\Domain\Money\Money; use App\Domain\Treasury\RecurringCosts; @endphp
-    <div class="page-head"><h1>Fiksni troškovi</h1><span class="muted">uneseš jednom, a aplikacija ih sama stavlja u plan i u iznos koji smiješ potrošiti</span></div>
+    @php use App\Domain\Money\Money; use App\Domain\Treasury\RecurringCosts; use App\Domain\Treasury\PayrollFromStatements; @endphp
+    <div class="page-head"><h1>Fiksni troškovi</h1><span class="muted">troškove uneseš jednom, a plate se čitaju s izvoda; sve ulazi u plan i u iznos koji smiješ potrošiti</span></div>
 
     <div class="grid grid-3">
         <section class="card kpi"><div class="label">Mjesečno ukupno</div><div class="value">{{ Money::format($monthly['total'], 'BAM') }}</div>
             <div class="sub">@if ($hidden)bez stavki koje nemaš pravo vidjeti @endif{{ $monthly['unknown'] > 0 ? $monthly['unknown'].' bez iznosa, nije u zbiru' : '' }}{{ $monthly['missing_fx'] > 0 ? ' '.$monthly['missing_fx'].' bez kursa, nije u zbiru' : '' }}</div></section>
         @foreach (array_slice($monthly['by_kind'], 0, 2, true) as $kind => $sum)
-            <section class="card kpi"><div class="label">{{ RecurringCosts::KINDS[$kind] ?? $kind }}</div><div class="value">{{ Money::format($sum, 'BAM') }}</div><div class="sub">mjesečno</div></section>
+            <section class="card kpi"><div class="label">{{ PayrollFromStatements::PARTS[$kind] ?? RecurringCosts::KINDS[$kind] ?? $kind }}</div><div class="value">{{ Money::format($sum, 'BAM') }}</div><div class="sub">mjesečno</div></section>
         @endforeach
     </div>
+
+    @if ($wages !== null)
+    <section class="card">
+        <div class="card-title"><h2>Plate i doprinosi s izvoda</h2><span class="meta">po mjesecu isplate; naredni mjeseci su procjena po posljednjem završenom mjesecu</span></div>
+        @if ($wages['months'] === [])
+            <p class="muted">Na uvezenim izvodima još nije prepoznata isplata plata. Uvezi izvod, ili na ekranu <a href="{{ route('banking.index') }}">Banke</a> otvori račun i označi tu transakciju kao platu.</p>
+        @else
+            <p>Procjena za naredne mjesece: @foreach (PayrollFromStatements::PARTS as $part => $label)
+                @php $est = $wages['estimate'][$part]; @endphp
+                {{ $loop->first ? '' : '; ' }}{{ mb_strtolower($label) }} <strong>{{ $est === null ? 'nepoznato' : Money::format($est['amount'], 'BAM') }}</strong>{{ $est === null ? '' : ', oko '.$est['day'].'. u mjesecu' }}
+                @endforeach</p>
+            @if ($wages['estimate']['payroll'] !== null && $wages['estimate']['payroll_contrib'] === null)<div class="alert bad">Doprinosi nisu prepoznati na izvodima, pa ih plan ne vidi. Na ekranu Banke otvori račun i označi uplatu doprinosa.</div>@endif
+            @if ($wages['unknown'] > 0)<div class="alert warn">Broj isplata bez protivvrijednosti u KM: {{ $wages['unknown'] }}. Nisu u zbiru.</div>@endif
+            <div class="table-wrap"><table>
+                <thead><tr><th>Mjesec isplate</th><th class="num">Plate</th><th class="num">Porezi i doprinosi</th><th class="num">Ukupno</th></tr></thead>
+                <tbody>@foreach ($wages['months'] as $month => $m)
+                    @php $n = $m['payroll']['amount'] ?? null; $p = $m['payroll_contrib']['amount'] ?? null; @endphp
+                    <tr><td>{{ \Illuminate\Support\Carbon::parse($month.'-01')->format('m/Y') }}{{ $month === $today->format('Y-m') ? ' (u toku)' : '' }}</td>
+                        <td class="num">{{ $n === null ? '—' : Money::format($n, 'BAM') }}</td><td class="num">{{ $p === null ? '—' : Money::format($p, 'BAM') }}</td><td class="num"><strong>{{ Money::format(Money::add($n ?? '0', $p ?? '0'), 'BAM') }}</strong></td></tr>
+                @endforeach</tbody>
+            </table></div>
+        @endif
+    </section>
+    @endif
 
     <section class="card">
         <div class="card-title"><h2>Dospijeva u narednih 31 dan</h2><span class="meta">i sve ranije što nije označeno kao plaćeno</span></div>
@@ -43,7 +67,7 @@
     <section class="card">
         <div class="card-title"><h2>Novi trošak</h2><span class="meta">dan u mjesecu se uzima iz prvog dospijeća</span></div>
         <form method="POST" action="{{ route('recurring.store') }}" class="grid grid-4">@csrf
-            <div class="field"><label for="rc-name">Naziv</label><input id="rc-name" type="text" name="name" required maxlength="120" value="{{ old('name') }}" placeholder="npr. Plate radnika"></div>
+            <div class="field"><label for="rc-name">Naziv</label><input id="rc-name" type="text" name="name" required maxlength="120" value="{{ old('name') }}" placeholder="npr. Struja magacin"></div>
             <div class="field"><label for="rc-kind">Vrsta</label><select id="rc-kind" name="kind" required>@foreach ($kinds as $k => $l)<option value="{{ $k }}" @selected(old('kind') === $k)>{{ $l }}</option>@endforeach</select></div>
             <div class="field"><label for="rc-amount">Iznos</label><input id="rc-amount" type="text" name="amount" inputmode="decimal" value="{{ old('amount') }}" placeholder="prazno = još nepoznato"></div>
             <div class="field"><label for="rc-currency">Valuta</label><select id="rc-currency" name="currency">@foreach (RecurringCosts::CURRENCIES as $c)<option value="{{ $c }}" @selected(old('currency') === $c)>{{ $c === 'BAM' ? 'KM' : $c }}</option>@endforeach</select></div>

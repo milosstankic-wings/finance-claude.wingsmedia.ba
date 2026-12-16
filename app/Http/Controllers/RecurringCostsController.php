@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Access\Permissions;
 use App\Domain\Access\Scope;
 use App\Domain\Money\Money;
+use App\Domain\Treasury\PayrollFromStatements;
 use App\Domain\Treasury\RecurringCosts;
 use App\Models\Partner;
 use App\Models\PlanEvent;
@@ -17,18 +18,23 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
-/** Fiksni troškovi: plate, najam, rate, pretplate. Unos ovdje, odlivi se sami pojavljuju u planu. Plate vidi samo ko ima pravo na plate. */
+/** Fiksni troškovi: najam, rate, pretplate se unose ovdje; plate i doprinosi dolaze s izvoda i vidi ih samo ko ima pravo na plate. */
 class RecurringCostsController extends Controller
 {
     public function __construct(private readonly RecurringCosts $costs) {}
 
-    public function index(Request $request): View
+    public function index(Request $request, PayrollFromStatements $payroll): View
     {
         $user = $request->user();
         abort_unless($user->can(Permissions::PLAN_VIEW), 403);
         $today = $this->today();
         $this->costs->sync($user->organization, $today);
         $scope = Scope::forUser($user);
+        $wages = null;
+        if ($scope->canSeePayroll) {
+            $payroll->sync($user->organization, $today);
+            $wages = $payroll->history($user->organization, $today) + ['estimate' => $payroll->estimate($user->organization, $today)];
+        }
 
         $all = RecurringCost::with(['amounts', 'partner'])->where('organization_id', $user->organization_id)->orderBy('name')->get();
         $visible = $all->filter(fn ($c) => $scope->canSeePlanKind($c->kind))->values();
@@ -40,8 +46,9 @@ class RecurringCostsController extends Controller
             'today' => $today,
             'active' => $visible->filter(fn ($c) => $c->isActiveOn($today))->values(),
             'ended' => $visible->reject(fn ($c) => $c->isActiveOn($today))->values(),
-            'hidden' => $all->count() > $visible->count(),
-            'monthly' => $this->costs->monthly($visible, $today),
+            'hidden' => $all->count() > $visible->count() || $wages === null,
+            'wages' => $wages,
+            'monthly' => $this->withWages($this->costs->monthly($visible, $today), $wages),
             'due' => $due,
             'candidates' => $canEdit && $scope->canSeeBank ? $due->mapWithKeys(fn ($e) => [$e->id => $this->costs->candidates($e)]) : collect(),
             'paid' => (clone $events)->where('status', 'realized')->orderByDesc('due_on')->limit(15)->get(),
@@ -128,6 +135,19 @@ class RecurringCostsController extends Controller
         $this->costs->sync($request->user()->organization, $this->today());
 
         return back()->with('status', 'Dospijeće je vraćeno u plan.');
+    }
+
+    private function withWages(array $monthly, ?array $wages): array
+    {
+        foreach ($wages['estimate'] ?? [] as $part => $estimate) {
+            if ($estimate !== null) {
+                $monthly['by_kind'][$part] = $estimate['amount'];
+                $monthly['total'] = Money::add($monthly['total'], $estimate['amount']);
+            }
+        }
+        uasort($monthly['by_kind'], fn ($a, $b) => Money::cmp($b, $a));
+
+        return $monthly;
     }
 
     private function amount(?string $text): ?string

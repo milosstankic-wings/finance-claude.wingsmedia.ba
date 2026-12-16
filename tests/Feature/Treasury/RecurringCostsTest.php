@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
 use Tests\Feature\Invoices\InvoiceTestHelpers;
 use Tests\TestCase;
 
-/** Plate i fiksni troškovi: odlivi nastaju sami, jednom po dospijeću, uz prava na plate. */
+/** Fiksni troškovi: odlivi nastaju sami, jednom po dospijeću, uz prava na osjetljive stavke. */
 class RecurringCostsTest extends TestCase
 {
     use InvoiceTestHelpers, RefreshDatabase;
@@ -157,17 +157,17 @@ class RecurringCostsTest extends TestCase
         $this->assertSame('2027-01-10', $dec->fresh()->expected_on->toDateString());
     }
 
-    public function test_payroll_is_hidden_without_payroll_permission_everywhere(): void
+    public function test_owner_payout_is_hidden_without_permission_everywhere(): void
     {
         $this->cost();
-        $this->cost(['kind' => 'payroll', 'name' => 'Plate radnika', 'amount' => '18000.00', 'first_due_on' => '2026-12-17']);
+        $this->cost(['kind' => 'owner', 'name' => 'Isplata osnivaču', 'amount' => '18000.00', 'first_due_on' => '2026-12-17']);
         $this->sync();
         foreach (['/fiksni-troskovi', '/plan', route('today')] as $url) {
-            $this->actingAs($this->ena)->get($url)->assertOk()->assertDontSee('Plate radnika');
+            $this->actingAs($this->ena)->get($url)->assertOk()->assertDontSee('Isplata osnivaču');
         }
         $this->actingAs($this->ena)->get('/fiksni-troskovi')->assertDontSee('18.000,00');
-        $this->actingAs($this->milos)->get('/plan')->assertSee('Plate radnika');
-        $this->actingAs($this->milos)->get('/fiksni-troskovi')->assertSee('Plate radnika');
+        $this->actingAs($this->milos)->get('/plan')->assertSee('Isplata osnivaču');
+        $this->actingAs($this->milos)->get('/fiksni-troskovi')->assertSee('Isplata osnivaču');
         $this->actingAs($this->ena)->post('/fiksni-troskovi', ['name' => 'X', 'kind' => 'rent', 'currency' => 'BAM', 'interval_months' => 1, 'first_due_on' => '2026-12-20'])->assertForbidden();
         $this->actingAs($this->marko)->get('/fiksni-troskovi')->assertForbidden();
     }
@@ -183,13 +183,12 @@ class RecurringCostsTest extends TestCase
         $this->assertSame(18, PlanEvent::where('kind', 'utilities')->count());
     }
 
-    public function test_controls_report_missing_payroll_and_overdue_costs(): void
+    public function test_controls_report_overdue_costs(): void
     {
         $codes = fn () => collect(app(ControlsService::class)->collect($this->org, $this->today)['items'])->pluck('code');
-        $this->assertContains('payroll_missing', $codes());
-        $this->cost(['kind' => 'payroll', 'first_due_on' => '2026-12-10']);
+        $this->assertNotContains('recurring_overdue', $codes());
+        $this->cost(['first_due_on' => '2026-12-10']);
         $this->sync();
-        $this->assertNotContains('payroll_missing', $codes());
         $this->assertContains('recurring_overdue', $codes());
     }
 }

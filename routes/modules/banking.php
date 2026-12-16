@@ -9,6 +9,7 @@ Route::middleware(['auth'])->prefix('banke')->name('banking.')->group(function (
     Route::get('/izvod/{statement}', [BankingController::class, 'statement'])->whereNumber('statement')->name('statement');
     Route::post('/izvod/{statement}/prihvati', [BankingController::class, 'accept'])->whereNumber('statement')->name('accept');
     Route::get('/racun/{account}', [BankingController::class, 'account'])->whereNumber('account')->name('account');
+    Route::post('/transakcija/{transaction}/vrsta', [BankingController::class, 'setKind'])->whereNumber('transaction')->name('kind');
 });
 
 Route::middleware(['auth'])->prefix('banke/uparivanje')->name('banking.reconciliation')->group(function () {

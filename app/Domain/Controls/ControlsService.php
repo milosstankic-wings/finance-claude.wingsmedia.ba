@@ -141,8 +141,13 @@ class ControlsService
 
         // 9b. Plate i fiksni troškovi: bez plata, bez iznosa, dospjelo a neoznačeno
         $recurring = app(\App\Domain\Treasury\RecurringCosts::class);
-        if (! $recurring->hasPayroll($organization, $today)) {
-            $items[] = new ControlItem('payroll_missing', 'bad', 'Plate nisu u planu', 'Plan ne sadrži plate, pa je iznos koji smiješ potrošiti previsok.', route('recurring.index'), 'Unesi plate i fiksne troškove');
+        if (! $recurring->hasPayroll($organization)) {
+            $items[] = new ControlItem('payroll_missing', 'bad', 'Plate nisu u planu', 'Plate nisu prepoznate ni na jednom izvodu, pa je iznos koji smiješ potrošiti previsok.', route('banking.index'), 'Uvezi izvod s isplatom plata ili je označi na računu');
+        } else {
+            $estimate = app(\App\Domain\Treasury\PayrollFromStatements::class)->estimate($organization, $today);
+            if ($estimate['payroll'] !== null && $estimate['payroll_contrib'] === null) {
+                $items[] = new ControlItem('payroll_contrib_missing', 'bad', 'Doprinosi nisu u planu', 'Na izvodima su prepoznate plate, ali ne i porezi i doprinosi na plate. Iznos koji smiješ potrošiti je previsok.', route('banking.index'), 'Označi uplatu doprinosa na računu');
+            }
         }
         if (($unknownCosts = $recurring->unknownCount($organization, $today)) > 0) {
             $items[] = new ControlItem('recurring_unknown', 'warn', 'Fiksni trošak bez iznosa', sprintf('Broj troškova bez iznosa: %d. Plan ih ne vidi.', $unknownCosts), route('recurring.index'), 'Unesi iznos');

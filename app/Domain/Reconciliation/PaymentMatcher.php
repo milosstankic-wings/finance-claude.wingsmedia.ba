@@ -37,7 +37,7 @@ class PaymentMatcher
     public const STATUS_IGNORED = 'ignored';
 
     /** Vrste transakcija koje nikad ne idu na fakture. */
-    private const SKIP_KINDS = ['internal_transfer', 'fx_conversion', 'fx_revaluation', 'fee', 'interest', 'loan_drawdown', 'loan_principal', 'owner'];
+    private const SKIP_KINDS = ['internal_transfer', 'fx_conversion', 'fx_revaluation', 'fee', 'interest', 'loan_drawdown', 'loan_principal', 'owner', 'payroll', 'payroll_contrib'];
 
     public function __construct(
         private readonly AllocationService $allocations,

@@ -33,6 +33,7 @@ class PlanEventSync
         $orders = app(\App\Domain\Purchasing\OrderPlanSync::class)->sync($organization, $today);
         $courier = app(\App\Domain\Courier\CourierPlanSync::class)->sync($organization, $today);
         $recurring = app(RecurringCosts::class)->sync($organization, $today);
+        $payroll = app(PayrollFromStatements::class)->sync($organization, $today);
         $viaCourier = array_flip($courier['via_courier']);
         $today = $today->copy()->startOfDay();
         $stats = ['created' => 0, 'updated' => 0, 'realized' => 0, 'cancelled' => 0];
@@ -107,6 +108,7 @@ class PlanEventSync
         $stats['orders'] = $orders;
         $stats['courier'] = $courier;
         $stats['recurring'] = $recurring;
+        $stats['payroll'] = $payroll;
 
         return $stats;
     }

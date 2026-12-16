@@ -94,3 +94,9 @@
 - Povrat i knjižno odobrenje iz ERP-a: pozitivan iznos u aplikaciji, jednom umanjuje fakturu na koju je u ERP-u vezan, bez obzira na redoslijed dolaska. Odobrenje više nije otvoreno potraživanje ni priliv u planu; neraspoređeni dio je na Kontrolama.
 - Dvije šifre iste firme (isti JIB) vode na jednog partnera; isti naziv bez JIB-a se ne spaja.
 - Testovi: 209 (208 prolazi, 1 preskočen).
+
+## 16.12.2026 – ciklus 14
+- Ekran Fiksni troškovi (`/fiksni-troskovi`): unos jednom, odlivi u planu 18 mjeseci, novi iznos od datuma, završetak, plaćeno uz transakciju s izvoda ili ručno, vraćanje u plan. Nepoznat iznos blokira potvrdu „koliko smijem danas“.
+- Plate i doprinosi se čitaju s izvoda (nove vrste transakcija `payroll`, `payroll_contrib`); ručna oznaka na ekranu računa; `php artisan banking:reclassify` primjenjuje pravila na ranije izvode.
+- Ispravljeno: plate su se mogle vidjeti bez prava u redu odluka i u upozorenjima plana; kašnjenje je bilo manje za jedan dan (ponoć u Sarajevu naspram datuma iz baze).
+- Sedmični i mjesečni zbirovi plana i dalje sadrže plate, i za korisnike koji plate ne vide pojedinačno.

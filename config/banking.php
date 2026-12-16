@@ -15,6 +15,13 @@ return [
     // Konverzija: dozvoljeno odstupanje iznosa od fiksnog kursa (EUR) u procentima, za prepoznavanje bez opisa.
     'fx_conversion_tolerance_pct' => '1.5',
 
+    // Plate i zbirni doprinosi: cijele riječi, jer „isplata“ i „uplata“ sadrže „plata“. Samo odlivi; doprinosi se provjeravaju prvi.
+    // 712199 je vrsta prihoda za zbirnu uplatu doprinosa u RS.
+    'payroll_patterns' => [
+        'payroll_contrib' => '/\b(doprinos(i|a|e)?|porez(a|i)? na (dohodak|licna primanja|plat[aeu])|712199)\b/',
+        'payroll' => '/\b(plat[aeu]|placa|zarad[aeu]|licn(i|a|ih) (dohodak|dohoci|primanja)|topl(i|og) obrok(a)?|regres)\b/',
+    ],
+
     // Ključne riječi za klasifikaciju transakcija po opisu (mala slova, bez dijakritike).
     'classification_keywords' => [
         'loan_drawdown' => ['isplata kredita', 'plasman kredita', 'pustanje kredita', 'povlacenje kredita', 'koristenje kredita', 'odobreni kredit'],
@@ -24,6 +31,7 @@ return [
         'fx_conversion' => ['konverz', 'kupovina deviz', 'prodaja deviz', 'kupoprodaja', 'otkup deviz'],
         'internal_transfer' => ['prenos na vlastiti', 'prenos sredstava', 'prijenos sredstava', 'interni prenos', 'vlastiti racun'],
         'owner' => ['isplata dobiti', 'dividend', 'vlasnik', 'pozajmica vlasnik'],
+        'payroll_exclude' => ['provizij', 'naknada banke', 'naknada za nalog'],
         'fx_revaluation' => ['kursn', 'obracun kursnih razlika', 'tecajn'],
     ],
 ];

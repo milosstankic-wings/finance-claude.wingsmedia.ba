@@ -22,7 +22,7 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 - ✅ Plan 13 sedmica, scenariji, „koliko smijem danas“, red odluka, 18 mjeseci, snimci i greška prognoze
 - ✅ Ekrani Danas i Kontrole (izuzeci s razlogom i linkom, zatvoreni periodi)
 - ⛔ Mail ingest (Microsoft Graph) (čeka registraciju aplikacije u Entra ID, `docs/M365.md`)
-- ✅ PANTHEON: format paketa, HMAC prijem, uvoz iz fajla, konektor; ⛔ pogledi `wf.*` i API adapter (čeka rezultate upita iz `docs/PANTHEON.md`)
+- ✅ PANTHEON: format paketa, HMAC prijem, uvoz iz fajla, konektor; 🟨 pogledi `wf.*` isprobani na probnoj bazi; čeka se provjera faktura na pravoj (`connector/provjera-faktura.sql`)
 - ✅ Obavezni testovi iz CODEX.md 1–9 imaju imenovane testove (oznaka „Codex test N“ u docblocku); paralelni pilot na zaključenom mjesecu čeka stvarne podatke
 - ✅ Demo na https://finance-claude.wingsmedia.ba (16.12.2026): SQLite, cron uključen, sintetički podaci; postupak u `docs/CPANEL.md` §10
 
@@ -31,6 +31,8 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 ## Faza 2 – nabavka, zalihe, naplata, porezi
 - ✅ Prijem iz mejla (Microsoft Graph, Mail.Read samo na odobrena sandučad): svaka poruka jednom, prilozi u karantin, izvodi u uvoz s kontrolama, fakture u Enin inbox, ostalo evidentirano; isključeno dok Miloš ne registruje aplikaciju (docs/M365.md)
 - ✅ Naplata: ekran Naplata s razredima kašnjenja (nedospjelo, 1–15, 16–30, 31–60, 61–90, >90) po valuti i kupcu, limit i vrsta kupca, obećana uplata po fakturi, istorija kašnjenja, prodaja vidi samo svoje kupce; kontrole za prekršeno obećanje i kupca preko limita
+- ✅ Fiksni troškovi: najam, rate, pretplate i ostalo se unose jednom i prave odlive za 18 mjeseci (verzije iznosa, faktura zamjenjuje planirani iznos, vezivanje za izvod)
+- ✅ Plate i zbirni doprinosi s bankovnih izvoda (odluka Miloša 16.12.2026; bez veze s Evidencijom prisustva): prepoznavanje po opisu i ručna oznaka, procjena narednih mjeseci po posljednjem završenom. Riječi u opisu treba potvrditi na stvarnom izvodu s isplatom plata
 - ✅ Porezi: ekran Porezi s kalendarom (PDV po mjesecu iz faktura: izlazni − ulazni, akontacija iz pravila, godišnji porez), pravila s datumom važenja, potvrda knjigovođe, plaćeno; obaveze ulaze u plan 13 sedmica kao odlivi (povrat kao procijenjeni priliv); kontrole za nepoznat i nepotvrđen iznos
 - ✅ PANTHEON: mapiranje ulaznih i izlaznih faktura i otvorenih stavki iz `wf.*` pogleda (nova faktura ulazi, postojeća se povezuje, razlika ostaje na Kontrolama); kolone pogleda su ugovor u docs/PANTHEON.md §3
 - ✅ Nabavka: ekran Nabavka sa simulatorom proforme (roba, popust, kurs, avans i ostatak, prevoz, carina, špedicija, uvozni PDV s povratom, kursni rizik, kamata, MOQ i pakovanje, sezona, budžet) i četiri varijante s najnižim saldom, datumom, potrebnim kreditom i količinom koja staje u budžet; sačuvane simulacije; narudžba iz varijante; nefakturisane narudžbe u planu kao vjerovatan odliv po rasporedu novca; vezivanje faktura i prijema umanjuje plan
