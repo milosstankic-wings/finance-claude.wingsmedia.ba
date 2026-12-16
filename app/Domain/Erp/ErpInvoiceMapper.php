@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Domain\Erp;
+
+use App\Domain\Audit\Audit;
+use App\Domain\Invoices\InvoiceNumber;
+use App\Domain\Invoices\InvoiceStatus;
+use App\Domain\Invoices\OpenAmount;
+use App\Domain\Money\Money;
+use App\Models\ErpDiscrepancy;
+use App\Models\ErpRecord;
+use App\Models\ErpSource;
+use App\Models\Invoice;
+use App\Models\Partner;
+use Illuminate\Support\Carbon;
+
+/**
+ * Fakture i otvorene stavke iz PANTHEON-a (pogledi wf.ulazne_fakture, wf.izlazne_fakture, wf.otvorene_stavke; docs/PANTHEON.md §3).
+ * ERP je izvor istine za ono što je proknjiženo, ali ne mijenja tiho zapis u aplikaciji: razlika ostaje vidljiva (erp_discrepancies)
+ * dok je neko ne riješi. Nepoznato polje ostaje null.
+ */
+class ErpInvoiceMapper
+{
+    public function __construct(private readonly Audit $audit) {}
+
+    public function mapInvoice(ErpSource $source, ErpRecord $record, string $direction): array
+    {
+        $p = $record->payload;
+        if (empty($p['number']) || ! isset($p['gross_amount']) || empty($p['partner_source_id'])) {
+            return ['status' => 'pending']; // nepotpun zapis čeka ispravan pogled, ne izmišlja se
+        }
+        $partner = Partner::where('organization_id', $source->organization_id)->where('erp_source_id', (string) $p['partner_source_id'])->first();
+        if (! $partner) {
+            return ['status' => 'pending']; // partner još nije stigao
+        }
+        $gross = Money::parse((string) $p['gross_amount']);
+        if ($gross === null) {
+            return ['status' => 'pending'];
+        }
+        $issue = ! empty($p['issue_date']) ? Carbon::parse($p['issue_date']) : null;
+        $invoice = Invoice::where('organization_id', $source->organization_id)->where('erp_source_id', $record->source_id)->where('direction', $direction)->first()
+            ?? Invoice::where('organization_id', $source->organization_id)->where('partner_id', $partner->id)->where('direction', $direction)
+                ->where('normalized_number', InvoiceNumber::normalize($p['number']))->where('fiscal_year', InvoiceNumber::fiscalYear($issue))->whereNull('erp_source_id')->first();
+
+        if (! $invoice) {
+            if (! empty($p['cancelled'])) {
+                return ['status' => 'mapped']; // stornirano u ERP-u, a u aplikaciji nikad nije postojalo
+            }
+            $invoice = Invoice::create([
+                'organization_id' => $source->organization_id, 'partner_id' => $partner->id, 'direction' => $direction, 'type' => $p['type'] ?? 'invoice',
+                'number' => (string) $p['number'], 'normalized_number' => InvoiceNumber::normalize($p['number']), 'fiscal_year' => InvoiceNumber::fiscalYear($issue),
+                'issue_date' => $issue?->toDateString(), 'due_date' => ! empty($p['due_date']) ? Carbon::parse($p['due_date'])->toDateString() : null,
+                'currency' => strtoupper($p['currency'] ?? 'BAM'), 'fx_rate' => isset($p['fx_rate']) ? (string) $p['fx_rate'] : null,
+                'net_amount' => isset($p['net_amount']) ? Money::parse((string) $p['net_amount']) : null, 'tax_amount' => isset($p['tax_amount']) ? Money::parse((string) $p['tax_amount']) : null,
+                'gross_amount' => $gross, 'status' => $direction === 'receivable' ? InvoiceStatus::APPROVED : InvoiceStatus::RECEIVED,
+                'is_probable' => false, 'version' => 1, 'lock_version' => 1, 'erp_source_id' => $record->source_id, 'erp_reconciled_at' => now(),
+                'order_reference' => $p['order_reference'] ?? null, 'project' => $p['project'] ?? null, 'brand' => $p['brand'] ?? null,
+            ]);
+            $this->audit->record('invoice.created_from_erp', $invoice, null, $invoice->only(['number', 'partner_id', 'gross_amount', 'currency', 'direction']), 'PANTHEON '.$record->source_id);
+
+            return ['status' => 'mapped', 'type' => Invoice::class, 'id' => $invoice->id];
+        }
+
+        $status = 'mapped';
+        $compare = [
+            'gross_amount' => [Money::round((string) $invoice->gross_amount), Money::round($gross)],
+            'currency' => [$invoice->currency, strtoupper($p['currency'] ?? $invoice->currency)],
+            'due_date' => [$invoice->due_date?->toDateString(), ! empty($p['due_date']) ? Carbon::parse($p['due_date'])->toDateString() : $invoice->due_date?->toDateString()],
+        ];
+        if (! empty($p['cancelled']) && ! in_array($invoice->status, InvoiceStatus::CLOSED, true)) {
+            $compare['status'] = [$invoice->status, 'storno'];
+        }
+        foreach ($compare as $field => [$app, $erp]) {
+            if ($app !== $erp && ($app !== null || $erp !== null)) {
+                $this->discrepancy($source, $record, $invoice, $field, $app, $erp);
+                $status = 'discrepancy';
+            }
+        }
+        if ($invoice->erp_source_id === null) {
+            $invoice->forceFill(['erp_source_id' => $record->source_id])->save();
+        }
+        if ($status === 'mapped') {
+            $invoice->forceFill(['erp_reconciled_at' => now()])->save();
+        }
+
+        return ['status' => $status, 'type' => Invoice::class, 'id' => $invoice->id];
+    }
+
+    public function mapOpenItem(ErpSource $source, ErpRecord $record): array
+    {
+        $p = $record->payload;
+        if (empty($p['document_source_id']) || ! isset($p['remaining'])) {
+            return ['status' => 'pending'];
+        }
+        $invoice = Invoice::where('organization_id', $source->organization_id)->where('erp_source_id', (string) $p['document_source_id'])->first();
+        if (! $invoice) {
+            return ['status' => 'pending']; // faktura još nije mapirana
+        }
+        $erpOpen = Money::parse((string) $p['remaining']);
+        if ($erpOpen === null) {
+            return ['status' => 'pending'];
+        }
+        $appOpen = OpenAmount::of($invoice);
+        if (Money::cmp(Money::abs(Money::sub($appOpen, $erpOpen)), '0.005') > 0) {
+            $this->discrepancy($source, $record, $invoice, 'open_amount', Money::round($appOpen), Money::round($erpOpen));
+
+            return ['status' => 'discrepancy', 'type' => Invoice::class, 'id' => $invoice->id];
+        }
+        $invoice->forceFill(['erp_reconciled_at' => ! empty($p['as_of']) ? Carbon::parse($p['as_of']) : now()])->save();
+
+        return ['status' => 'mapped', 'type' => Invoice::class, 'id' => $invoice->id];
+    }
+
+    private function discrepancy(ErpSource $source, ErpRecord $record, Invoice $invoice, string $field, ?string $app, ?string $erp): void
+    {
+        $exists = ErpDiscrepancy::where('subject_type', Invoice::class)->where('subject_id', $invoice->id)->where('field', $field)->where('status', 'open')
+            ->where('erp_value', $erp)->exists();
+        if ($exists) {
+            return; // ista razlika je već prijavljena
+        }
+        ErpDiscrepancy::create([
+            'erp_source_id' => $source->id, 'erp_record_id' => $record->id, 'subject_type' => Invoice::class, 'subject_id' => $invoice->id,
+            'field' => $field, 'app_value' => $app, 'erp_value' => $erp,
+        ]);
+    }
+}

@@ -31,7 +31,9 @@ Statusi: ⬜ nije počelo · 🟨 u toku · ✅ gotovo · ⛔ blokirano (razlog)
 ## Faza 2 – nabavka, zalihe, naplata, porezi
 - ✅ Prijem iz mejla (Microsoft Graph, Mail.Read samo na odobrena sandučad): svaka poruka jednom, prilozi u karantin, izvodi u uvoz s kontrolama, fakture u Enin inbox, ostalo evidentirano; isključeno dok Miloš ne registruje aplikaciju (docs/M365.md)
 - ✅ Naplata: ekran Naplata s razredima kašnjenja (nedospjelo, 1–15, 16–30, 31–60, 61–90, >90) po valuti i kupcu, limit i vrsta kupca, obećana uplata po fakturi, istorija kašnjenja, prodaja vidi samo svoje kupce; kontrole za prekršeno obećanje i kupca preko limita
-- ⬜ Nabavka i zalihe, porezi (PDV, akontacije), vezivanje narudžbi
+- ✅ Porezi: ekran Porezi s kalendarom (PDV po mjesecu iz faktura: izlazni − ulazni, akontacija iz pravila, godišnji porez), pravila s datumom važenja, potvrda knjigovođe, plaćeno; obaveze ulaze u plan 13 sedmica kao odlivi (povrat kao procijenjeni priliv); kontrole za nepoznat i nepotvrđen iznos
+- ✅ PANTHEON: mapiranje ulaznih i izlaznih faktura i otvorenih stavki iz `wf.*` pogleda (nova faktura ulazi, postojeća se povezuje, razlika ostaje na Kontrolama); kolone pogleda su ugovor u docs/PANTHEON.md §3
+- ⬜ Nabavka i zalihe, simulator proforme, vezivanje narudžbi
 ## Faza 3 – profitabilnost
 ## Faza 4 – Brain, AI, MCP
 

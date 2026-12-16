@@ -32,3 +32,8 @@
 - Naplata (`/naplata`): starosna struktura, kupci po kašnjenju s limitom, obećanjem i istorijom, obećanje po fakturi, izvoz. Nova polja: `partners.credit_limit`, `partners.customer_kind`, `invoices.promised_on/promise_note/promised_by`.
 - Navigacija: Obaveze i Naplata su odvojene stavke.
 - Testovi: 165 (164 prolazi, 1 preskočen).
+
+## 16.12.2026 – ciklus 5
+- Porezi (`/porezi`, pravo `tax.view`, potvrda `tax.confirm` za knjigovođu i direktora): tabele `tax_rules` (stopa, fiksna akontacija, dan i mjesec dospijeća, važi od) i `tax_obligations` (procjena + osnova, potvrda, status estimated/confirmed/refund/paid). Podrazumijevano: PDV 17 % do 10. u mjesecu, akontacija do 10. (iznos nepoznat dok ga knjigovođa ne unese), godišnji do 31.3. `tax:sync` 06:20 dnevno i pri otvaranju ekrana. Fakture bez PDV polja ili kursa se broje i prijavljuju, ne pretpostavlja se stopa.
+- PANTHEON: `ErpInvoiceMapper` za `invoice_in`, `invoice_out`, `open_item`; zapis bez partnera ili nepotpun čeka kao `pending`. Dokumentovan ugovor kolona za šest `wf.*` pogleda.
+- Testovi: 174 (173 prolazi, 1 preskočen).

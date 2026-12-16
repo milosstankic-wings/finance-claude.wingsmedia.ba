@@ -9,5 +9,6 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('documents:ocr-run --limit=10')->everyFiveMinutes()->withoutOverlapping()->runInBackground();
 Schedule::command('mail:ingest')->everyTenMinutes()->when(fn () => config('mail_ingest.driver') === 'graph')->withoutOverlapping();
 Schedule::command('reconciliation:run')->dailyAt('06:10')->timezone('Europe/Sarajevo')->withoutOverlapping();
+Schedule::command('tax:sync')->dailyAt('06:20')->timezone('Europe/Sarajevo')->withoutOverlapping();
 Schedule::command('treasury:snapshot')->dailyAt('06:30')->timezone('Europe/Sarajevo')->withoutOverlapping();
 Schedule::command('queue:work --stop-when-empty --max-time=240')->everyFiveMinutes()->withoutOverlapping();

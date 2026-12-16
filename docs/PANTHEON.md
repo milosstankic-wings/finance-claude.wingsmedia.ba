@@ -85,6 +85,19 @@ GRANT SELECT ON SCHEMA::wf TO wings_finance_ro;
 -- namjerno: bez prava na dbo i bez prava pisanja
 ```
 
+Kolone koje pogledi moraju vratiti (nazivi kolona su ugovor s aplikacijom; iz kojih PANTHEON tabela se pune, odredićemo nakon koraka 1). Svaki pogled ima `source_id` (stabilan ID zapisa, tekst), `modified_at` (datetime) i po potrebi `source_version`. Nepoznato polje je NULL, nikad 0.
+
+| Pogled | Kolone |
+|---|---|
+| `wf.partneri` | `source_id`, `name`, `tax_id` (JIB), `vat_id`, `address`, `country`, `email`, `is_supplier` (0/1), `is_customer` (0/1), `modified_at`, `source_version` |
+| `wf.kursna_lista` | `source_id` (npr. `2026-12-15-USD`), `date`, `currency`, `rate_to_bam`, `modified_at` |
+| `wf.ulazne_fakture` | `source_id`, `number`, `type` (`invoice`, `proforma`, `advance`, `credit_note`), `partner_source_id`, `issue_date`, `due_date`, `currency`, `fx_rate`, `net_amount`, `tax_amount`, `gross_amount`, `cancelled` (0/1), `order_reference`, `project`, `brand`, `modified_at`, `source_version` |
+| `wf.izlazne_fakture` | isto kao ulazne, plus `channel` (poslovnica/kanal) |
+| `wf.otvorene_stavke` | `source_id`, `partner_source_id`, `document_source_id` (= `source_id` fakture), `due_date`, `amount`, `paid`, `remaining`, `currency`, `as_of`, `modified_at` |
+| `wf.zakljucani_periodi` | `source_id`, `period_start`, `period_end`, `locked_at`, `locked_by`, `modified_at` |
+
+Šta aplikacija radi s tim: partnere i kurseve preuzima; fakturu iz ERP-a koja u aplikaciji ne postoji upisuje (izlazna kao odobreno potraživanje, ulazna kao zaprimljenu obavezu); fakturu koja postoji povezuje po partneru, broju i godini i poredi iznos, valutu, rok i storno; otvorenu stavku poredi s otvorenim iznosom u aplikaciji. Svaka razlika ostaje na ekranu Kontrole dok je neko ne riješi; ERP nikad tiho ne mijenja zapis u aplikaciji.
+
 ## 4. Kako podaci stižu do aplikacije
 
 Server s PANTHEON-om je u lokalnoj mreži i ne otvara se prema internetu. Mali konektor (PowerShell skripta kao zakazani zadatak na Windows računaru koji vidi SERVER\DATALAB, bez instalacije) svakih 15 minuta čita inkrement iz API-ja ili pogleda `wf.*`, pakuje JSON, potpisuje ga tajnim ključem i šalje na `https://finance-claude.wingsmedia.ba/api/v1/erp/packages`. Aplikacija provjerava potpis i redoslijed, pamti svaki paket (ponovljeno slanje ne pravi duplikate), mapira zapise i razlike stavlja na ekran Kontrole. Konektor i format paketa su u repozitoriju pod `connector/` (nastaje u ciklusu 1).

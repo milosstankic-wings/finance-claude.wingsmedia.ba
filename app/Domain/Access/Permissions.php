@@ -50,6 +50,8 @@ final class Permissions
     public const CONTROLS_VIEW = 'controls.view';
     public const TAX_VIEW = 'tax.view';
 
+    public const TAX_CONFIRM = 'tax.confirm'; // knjigovođa potvrđuje procjenu poreza i pravila (stope, rokovi)
+
     // Uprava i tehnika
     public const USERS_MANAGE = 'users.manage';
     public const SETTINGS_MANAGE = 'settings.manage';
@@ -86,7 +88,7 @@ final class Permissions
             ],
             self::ROLE_KNJIGOVODJA => [
                 self::DOCUMENTS_VIEW, self::INVOICES_VIEW, self::BANK_VIEW, self::BANK_RECONCILE, self::CREDIT_VIEW,
-                self::ERP_RECONCILE, self::PERIOD_LOCK, self::CONTROLS_VIEW, self::TAX_VIEW, self::RECEIVABLES_VIEW_ALL,
+                self::ERP_RECONCILE, self::PERIOD_LOCK, self::CONTROLS_VIEW, self::TAX_VIEW, self::TAX_CONFIRM, self::RECEIVABLES_VIEW_ALL,
                 self::PAYROLL_VIEW, self::EXPORT_SENSITIVE, self::AUDIT_VIEW,
             ],
             self::ROLE_VELEPRODAJA => [

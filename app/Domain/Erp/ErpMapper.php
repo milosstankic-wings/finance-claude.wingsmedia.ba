@@ -17,12 +17,17 @@ use Illuminate\Support\Str;
  */
 class ErpMapper
 {
+    public function __construct(private readonly ErpInvoiceMapper $invoices) {}
+
     public function map(ErpSource $source, ErpRecord $record): void
     {
         $result = match ($record->entity) {
             'partner' => $this->mapPartner($source, $record),
             'fx_rate' => $this->mapFxRate($record),
             'period_lock' => $this->mapPeriodLock($source, $record),
+            'invoice_in' => $this->invoices->mapInvoice($source, $record, 'payable'),
+            'invoice_out' => $this->invoices->mapInvoice($source, $record, 'receivable'),
+            'open_item' => $this->invoices->mapOpenItem($source, $record),
             default => ['status' => 'pending'],
         };
         $record->update(['map_status' => $result['status'], 'mapped_type' => $result['type'] ?? null, 'mapped_id' => $result['id'] ?? null]);

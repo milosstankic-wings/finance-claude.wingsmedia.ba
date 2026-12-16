@@ -126,6 +126,16 @@ class ControlsService
             $items[] = new ControlItem('receivable_over_limit', 'warn', 'Kupac preko limita', sprintf('%s: otvoreno %s, limit %s.', $c['partner']->name, \App\Domain\Money\Money::format($c['by_currency'][$c['limit_currency']]['total'], $c['limit_currency']), \App\Domain\Money\Money::format($c['limit'], $c['limit_currency'])), route('receivables.index'), 'Zaustavi novu isporuku ili podigni limit uz razlog');
         }
 
+        // 9. Porezi: dospijeće u 10 dana bez potvrđenog iznosa, ili iznos nepoznat
+        foreach (\App\Models\TaxObligation::where('organization_id', $orgId)->whereNotIn('status', ['paid', 'refund'])->whereDate('due_on', '<=', $today->copy()->addDays(10)->toDateString())->whereDate('due_on', '>=', $today->copy()->subDays(45)->toDateString())->orderBy('due_on')->get() as $t) {
+            $label = (\App\Domain\Tax\TaxCalendar::KINDS[$t->kind] ?? $t->kind).' '.($t->kind === 'profit_annual' ? $t->period_start->format('Y.') : $t->period_start->format('m/Y'));
+            if ($t->amount() === null) {
+                $items[] = new ControlItem('tax_unknown', 'warn', 'Porez nepoznatog iznosa', sprintf('%s dospijeva %s, a iznos nije poznat; plan ga ne vidi.', $label, $t->due_on->format('d.m.Y')), route('taxes.index'), 'Knjigovođa unosi iznos');
+            } elseif ($t->confirmed_amount === null) {
+                $items[] = new ControlItem('tax_unconfirmed', $t->due_on->lt($today) ? 'bad' : 'warn', 'Porez po procjeni', sprintf('%s dospijeva %s: u planu je procjena %s, prijava nije potvrđena.', $label, $t->due_on->format('d.m.Y'), \App\Domain\Money\Money::format($t->estimated_amount, 'BAM')), route('taxes.index'), 'Potvrdi iznos iz prijave');
+            }
+        }
+
         $erp = ErpDiscrepancy::where('status', 'open')->orderByDesc('created_at')->limit(50)->get();
         foreach ($erp as $e) {
             $items[] = new ControlItem('erp_discrepancy', 'warn', 'Razlika prema PANTHEON-u', sprintf('%s #%s, polje %s: u aplikaciji „%s“, u ERP-u „%s“.', class_basename($e->subject_type ?? 'zapis'), $e->subject_id, $e->field, $e->app_value, $e->erp_value), null, 'Riješi: ko je u pravu');

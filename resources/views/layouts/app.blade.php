@@ -17,6 +17,7 @@
         ['invoices.index', 'Obaveze', \App\Domain\Access\Permissions::INVOICES_VIEW],
         ['receivables.index', 'Naplata', [\App\Domain\Access\Permissions::RECEIVABLES_VIEW_ALL, \App\Domain\Access\Permissions::RECEIVABLES_VIEW_ASSIGNED, \App\Domain\Access\Permissions::INVOICES_VIEW]],
         ['plan.index', 'Plan 13 sedmica', \App\Domain\Access\Permissions::PLAN_VIEW],
+        ['taxes.index', 'Porezi', \App\Domain\Access\Permissions::TAX_VIEW],
         ['controls.index', 'Kontrole', \App\Domain\Access\Permissions::CONTROLS_VIEW],
         ['settings.index', 'Postavke', null],
     ];
