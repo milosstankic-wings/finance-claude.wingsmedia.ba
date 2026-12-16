@@ -62,6 +62,24 @@ Kad dobijem 1a–1e, pišem konkretne upite za uzorke (partneri, ulazne i izlazn
 - Za početak treba datum presjeka i spisak otvorenih stavki knjigovođe na taj dan: starije fakture čije uplate nisu u uvezenim izvodima inače bi izgledale neplaćene.
 - Koja vrsta dokumenta je faktura, prijem ili POS račun ne vidi se iz šeme. To daje upit `connector/istrazivanje-dokumenti.sql` (rezultat `2a`); bez njega se pogledi za fakture ne pišu.
 
+### 1.2 Vrste dokumenata (rezultat 2a, 16.12.2026)
+
+| Vrste | Šta je | Kako se koristi |
+|---|---|---|
+| 3000, 3400, 3600 | veleprodaja, maloprodaja na fakturu, usluge | potraživanja, `wf.izlazne_fakture` |
+| 3020, 3040, 3051 | povrat veleprodaje, knjižno odobrenje, finansijski KO/KT (negativni iznosi) | `credit_note` u istom pogledu; povrat je vezan na fakturu (`tHE_LinkMoveMove`, tip `MS`) |
+| 3200–3207 | POS i web maloprodaja, preko 70.000 računa | nisu potraživanja po kupcu; ne šalju se pojedinačno |
+| 1000, 1010 | prijemi robe, domaći i uvoz | nisu fakture dobavljača: broj dobavljača (`acDoc1`) ima 25 od 184. Ne pretvaraju se u obaveze jer bi se duplirale s fakturama iz Dokumenata |
+| 1200 | računi troškova | jedan dokument; troškovi se ne vode u PANTHEON-u |
+| 2xxx, 9xxx, 1Vxx, 3Mxx, 351x | prenosi, promjene cijena, inventure | interni, ne šalju se |
+
+- Status `P` = potvrđen, `N` = nepotvrđen. Šalju se samo potvrđeni, osim 3040, 3051 i 3600 koji ostaju nepotvrđeni i kad su gotovi.
+- Oznaka valute u PANTHEON-u je `KM`, u aplikaciji `BAM`.
+- Plaćanja nisu zabilježena ni na jednom dokumentu (`anPaid*` = 0).
+- **Kursna lista se ne preuzima:** isti kurs stoji za svaki dan od 2011. do 2049. (USD 1,445337). Stvarni kurs USD mora doći iz drugog izvora.
+- Obrisan dokument pogled ne vidi; to se otkriva povremenim poređenjem cijelog spiska (nije napravljeno).
+- Pogledi za probu: `connector/wf-pogledi.sql`, samo na WINGSMEDIA_TEST.
+
 ## 2. Šta mi treba od API-ja (ako ga praviš sutra)
 
 Dovoljno je čitanje. Za svaki skup treba filtriranje po vremenu izmjene i stabilni ID zapisa, da sinhronizacija bude inkrementalna i ponovljiva.
