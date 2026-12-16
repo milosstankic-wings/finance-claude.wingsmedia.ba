@@ -1,0 +1,24 @@
+                                                                                                1321000000000011
+
+IZVOD broj:   007                              Datum izvoda:    12.01.2026                                     Broj faha:
+Broj računa: 1321000000000011                  Matični broj: 4200000000000
+Naziv komitenta:    PRIMJER D.O.O.
+
+
+                                                                                                                      Stari saldo:   1,000.00
+     Broj računa
+     zaduž./odobrenja     Naziv i sjedište
+Rbr. Broj naloga          dužnika/primatelja                    Svrha doznake                                               Duguje   Potražuje
+ 1 1327310000000001       NLB BANKA DD                          Poravnanje po MC/Maestro karticama                            0.00    1,234.50
+     1322634870000001
+ 2 1610000000000002       KUPAC ČETIRI D.O.O.                   Uplata po računu                                              0.00      200.00
+     1322634870000002     UL. PRVA 1                            26-3000-000999
+                          BRČKO
+ 3 1990000000000003       DOBAVLJAČ D.O.O.                      Račun 55/26                                                 100.25        0.00
+     1322634870000003
+                                                                                                Ukupan promet               100.25    1,434.50
+
+                                                                                                     Novo stanje                     2,334.25
+
+
+NALOZI NEIZVRŠENI ZBOG NELIKVIDNOSTI

@@ -18,6 +18,14 @@ class Bank extends Model
         ];
     }
 
+    /** Banke kod kojih firma ima račune. NLB Banja Luka i NLB Sarajevo su dvije banke s različitim izvodima. */
+    public static function ensureDefaults(): void
+    {
+        foreach (['nlb' => 'NLB Banka a.d. Banja Luka', 'nlb-sa' => 'NLB Banka d.d. Sarajevo', 'asa' => 'ASA Banka d.d.'] as $code => $name) {
+            self::firstOrCreate(['code' => $code], ['name' => $name]);
+        }
+    }
+
     public function accounts(): HasMany
     {
         return $this->hasMany(BankAccount::class);

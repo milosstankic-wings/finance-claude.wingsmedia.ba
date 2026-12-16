@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Wings Finance') · Wings Finance</title>
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ config('app.asset_version', '1') }}">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
 </head>
 <body>
 @php
@@ -26,9 +26,12 @@
         ['settings.index', 'Postavke', null],
     ];
 @endphp
-<header class="topbar">
-    <div class="topbar-inner">
+<div class="shell">
+<header class="sidebar" id="sidebar">
+    <div class="sidebar-head">
         <a class="brand" href="{{ route('today') }}"><img src="{{ asset('img/wings-media-logo.svg') }}" alt="Wings Media"><span>Finance</span></a>
+        <button class="btn small menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.getElementById('sidebar').classList.toggle('open'))">Meni</button>
+    </div>
         <nav class="nav" aria-label="Glavna navigacija">
             @foreach ($nav as [$route, $label, $perm])
                 @if (\Illuminate\Support\Facades\Route::has($route) && ($perm === null || (is_array($perm) ? auth()->user()?->canAny($perm) : auth()->user()?->can($perm))))
@@ -37,11 +40,11 @@
             @endforeach
         </nav>
         <div class="user">
-            <span class="desktop-only muted">{{ auth()->user()?->name }}</span>
+            <span class="muted">{{ auth()->user()?->name }}</span>
             <form method="POST" action="{{ route('logout') }}">@csrf<button class="btn small" type="submit">Odjava</button></form>
         </div>
-    </div>
 </header>
+<div class="content">
 <main>
     @if (session('status'))<div class="alert ok">{{ session('status') }}</div>@endif
     @if (session('warning'))<div class="alert warn">{{ session('warning') }}</div>@endif
@@ -50,6 +53,8 @@
     @yield('content')
 </main>
 <footer>Wings Finance ·@if (config('app.demo')) demo sa sintetičkim podacima ·@endif podaci osvježeni {{ now()->timezone('Europe/Sarajevo')->format('d.m.Y H:i') }}</footer>
+</div>
+</div>
 @stack('scripts')
 </body>
 </html>

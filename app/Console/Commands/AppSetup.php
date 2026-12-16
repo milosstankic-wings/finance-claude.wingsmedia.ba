@@ -29,6 +29,11 @@ class AppSetup extends Command
         $taxId = preg_replace('/\D/', '', (string) $this->ask('JIB firme (13 cifara)'));
         $name = trim((string) $this->ask('Ime i prezime direktora'));
         $email = mb_strtolower(trim((string) $this->ask('Mejl za prijavu')));
+        if (! mb_check_encoding($company.$name, 'UTF-8')) {
+            $this->error('Naziv ili ime sadrži oštećen znak (dešava se kad se u terminalu obriše č ili ć). Ništa nije upisano, pokreni ponovo.');
+
+            return self::FAILURE;
+        }
         if ($company === '' || $name === '' || strlen($taxId) !== 13 || ! filter_var($email, FILTER_VALIDATE_EMAIL) || str_ends_with($email, '@demo.local')) {
             $this->error('Naziv, ime, JIB od 13 cifara i ispravan mejl su obavezni. Ništa nije upisano.');
 
@@ -46,8 +51,7 @@ class AppSetup extends Command
             $org = Organization::create(['name' => $company, 'tax_id' => $taxId, 'is_default' => true]);
             User::create(['name' => $name, 'email' => $email, 'password' => $password, 'organization_id' => $org->id, 'job_title' => 'Direktor'])
                 ->syncRoles([Permissions::ROLE_DIREKTOR]);
-            Bank::firstOrCreate(['code' => 'nlb'], ['name' => 'NLB Banka a.d.']);
-            Bank::firstOrCreate(['code' => 'asa'], ['name' => 'ASA Banka d.d.']);
+            Bank::ensureDefaults();
             foreach ([['conservative', 'Konzervativni', 14, 'uključene', 'isključeni'], ['expected', 'Očekivani', 7, 'uključene', 'uključeni'], ['optimistic', 'Optimistični', 0, 'isključene', 'uključeni']] as [$code, $label, $late, $probable, $estimated]) {
                 Scenario::create(['organization_id' => $org->id, 'code' => $code, 'name' => $label, 'is_default' => $code === 'expected',
                     'assumptions' => ['naplata_kasni_dana' => $late, 'vjerovatne_obaveze' => $probable, 'procijenjeni_prilivi' => $estimated]]);

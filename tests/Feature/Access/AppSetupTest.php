@@ -53,4 +53,14 @@ class AppSetupTest extends TestCase
         $account = BankAccount::sole();
         $this->assertSame(['5620001', '1234.5600', '100000.0000', '2026-12-31'], [$account->account_number, $account->opening_balance, $account->overdraft_limit, \Illuminate\Support\Carbon::parse($account->opening_balance_date)->toDateString()]);
     }
+
+    public function test_setup_rejects_name_damaged_in_terminal(): void
+    {
+        $this->artisan('app:setup')
+            ->expectsQuestion('Naziv firme', 'Test d.o.o.')->expectsQuestion('JIB firme (13 cifara)', '4600000000000')
+            ->expectsQuestion('Ime i prezime direktora', "Test \xC4ć")->expectsQuestion('Mejl za prijavu', 'direktor@test.ba')
+            ->assertFailed();
+
+        $this->assertSame(0, User::count());
+    }
 }

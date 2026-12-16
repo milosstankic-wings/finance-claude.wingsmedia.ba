@@ -14,6 +14,7 @@ class ParserRegistry
     {
         $registry = new self();
         $registry->register(new NlbPdfV1());
+        $registry->register(new NlbSarajevoPdfV1());
         $registry->register(new GenericEbankingCsv());
 
         return $registry;

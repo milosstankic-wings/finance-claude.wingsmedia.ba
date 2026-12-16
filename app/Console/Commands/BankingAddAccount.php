@@ -23,6 +23,7 @@ class BankingAddAccount extends Command
 
             return self::FAILURE;
         }
+        Bank::ensureDefaults();
         $bank = Bank::where('code', $this->choice('Banka', Bank::orderBy('code')->pluck('code')->all()))->firstOrFail();
         $currency = $this->choice('Valuta', ['BAM', 'EUR', 'USD'], 'BAM');
         $name = trim((string) $this->ask('Naziv računa', strtoupper($bank->code).' '.($currency === 'BAM' ? 'KM' : $currency)));
