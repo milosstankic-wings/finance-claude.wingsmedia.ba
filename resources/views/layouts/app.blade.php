@@ -16,7 +16,7 @@
         ['banking.index', 'Banke', \App\Domain\Access\Permissions::BANK_VIEW],
         ['invoices.index', 'Obaveze', \App\Domain\Access\Permissions::INVOICES_VIEW],
         ['receivables.index', 'Naplata', [\App\Domain\Access\Permissions::RECEIVABLES_VIEW_ALL, \App\Domain\Access\Permissions::RECEIVABLES_VIEW_ASSIGNED, \App\Domain\Access\Permissions::INVOICES_VIEW]],
-        ['courier.index', 'Kuriri', \App\Domain\Access\Permissions::COURIER_VIEW],
+        ...(config('courier.enabled') ? [['courier.index', 'Kuriri', \App\Domain\Access\Permissions::COURIER_VIEW]] : []),
         ['plan.index', 'Plan 13 sedmica', \App\Domain\Access\Permissions::PLAN_VIEW],
         ['purchasing.index', 'Nabavka', \App\Domain\Access\Permissions::PURCHASING_VIEW],
         ['inventory.index', 'Zalihe', \App\Domain\Access\Permissions::INVENTORY_VIEW],

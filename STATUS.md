@@ -79,3 +79,6 @@
 - Kontrole: `inventory_oversold`, `reservation_unknown_status`, `reservation_stale`, `purchase_order_overdue`, `purchase_order_without_lines`.
 - `OrdersDemoSeeder` (idempotentan, može sam na postojećem demou). `public/.htaccess` u repozitoriju je usklađen s onim na demou (HTTPS, noindex).
 - Testovi: 204 (203 prolazi, 1 preskočen).
+
+## 16.12.2026 – ciklus 11
+- Modul Kuriri isključen odlukom Miloša (posao već radi Komoran): nema ga u meniju, adresa vraća 404, kontrole ga ne prijavljuju, a fakture kupaca su u planu kao obična potraživanja umjesto otkupa. Prekidač `config/courier.php` → `enabled` (`COURIER_ENABLED`, podrazumijevano isključen). Kod, tabele i podaci nisu brisani. Demo seeder više ne pravi pošiljke.

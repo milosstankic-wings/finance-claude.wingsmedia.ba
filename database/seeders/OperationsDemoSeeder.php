@@ -33,6 +33,9 @@ class OperationsDemoSeeder extends Seeder
             $inventory->confirmAlias($alias, null, $milos);
         }
 
+        if (! config('courier.enabled')) {
+            return;
+        }
         // Kuriri: dvije izlazne fakture kupcima, izvoz pošiljki i jedan obračun
         $partners = app(PartnerService::class);
         $k1 = $partners->findOrCreate($org, ['name' => 'Kupac Jedan', 'is_customer' => true], $milos);

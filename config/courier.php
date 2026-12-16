@@ -2,6 +2,8 @@
 
 // Kuriri: X Express i drugi. Sinonimi kolona dopunjavaju se kad stignu stvarni izvozi.
 return [
+    // Isključeno odlukom Miloša (16.12.2026): pošiljke i otkup vodi Komoran. Podaci i kod ostaju; COURIER_ENABLED=true vraća modul.
+    'enabled' => (bool) env('COURIER_ENABLED', false),
     'couriers' => ['xexpress' => 'X Express'],
     'settlement_days' => 7,  // od isporuke do obračuna (procjena dok nema istorije)
     'payment_days' => 3,     // od obračuna do uplate na račun

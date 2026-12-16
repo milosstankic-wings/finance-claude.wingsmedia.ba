@@ -172,22 +172,24 @@ class ControlsService
         }
 
         // 11. Kuriri: isporučeno a bez obračuna predugo, obračun bez uplate, neslaganja, pošiljke bez fakture
-        $alertDays = (int) config('courier.unremitted_alert_days', 14);
-        $late = \App\Models\CourierShipment::where('organization_id', $orgId)->where('status', 'delivered')->whereNull('settlement_id')->whereDate('delivered_on', '<', $today->copy()->subDays($alertDays)->toDateString())->get();
-        if ($late->isNotEmpty()) {
-            $sum = $late->reduce(fn ($c, $s) => \App\Domain\Money\Money::add($c, (string) ($s->cod_amount ?? '0')), '0');
-            $items[] = new ControlItem('courier_unremitted', 'bad', 'Isporučeno, a nedoznačeno', sprintf('%d pošiljki isporučeno prije više od %d dana bez obračuna kurira, otkup %s%s.', $late->count(), $alertDays, \App\Domain\Money\Money::format($sum, 'BAM'), $late->whereNull('cod_amount')->count() ? ' (dio bez iznosa)' : ''), route('courier.index', ['status' => 'unremitted']), 'Traži obračun od kurira');
-        }
-        foreach (\App\Models\CourierSettlement::where('organization_id', $orgId)->where('status', '!=', 'paid')->get() as $st) {
-            if ($st->status === 'discrepancy') {
-                $items[] = new ControlItem('courier_discrepancy', 'warn', 'Obračun kurira s neslaganjem', sprintf('Obračun %s: %s', $st->number, \Illuminate\Support\Str::limit((string) $st->note, 160)), route('courier.index'), 'Provjeri s kurirom');
-            } elseif ($st->settled_on->lt($today->copy()->subDays((int) config('courier.payment_days', 3) + 5))) {
-                $items[] = new ControlItem('courier_unpaid', 'warn', 'Obračun kurira bez uplate', sprintf('Obračun %s od %s, neto %s, uplata nije prepoznata na izvodu.', $st->number, $st->settled_on->format('d.m.Y'), \App\Domain\Money\Money::format($st->net_amount, $st->currency)), route('courier.index'), 'Upari uplatu ili pitaj kurira');
+        if (config('courier.enabled')) {
+            $alertDays = (int) config('courier.unremitted_alert_days', 14);
+            $late = \App\Models\CourierShipment::where('organization_id', $orgId)->where('status', 'delivered')->whereNull('settlement_id')->whereDate('delivered_on', '<', $today->copy()->subDays($alertDays)->toDateString())->get();
+            if ($late->isNotEmpty()) {
+                $sum = $late->reduce(fn ($c, $s) => \App\Domain\Money\Money::add($c, (string) ($s->cod_amount ?? '0')), '0');
+                $items[] = new ControlItem('courier_unremitted', 'bad', 'Isporučeno, a nedoznačeno', sprintf('%d pošiljki isporučeno prije više od %d dana bez obračuna kurira, otkup %s%s.', $late->count(), $alertDays, \App\Domain\Money\Money::format($sum, 'BAM'), $late->whereNull('cod_amount')->count() ? ' (dio bez iznosa)' : ''), route('courier.index', ['status' => 'unremitted']), 'Traži obračun od kurira');
             }
-        }
-        $unmatched = \App\Models\CourierShipment::where('organization_id', $orgId)->whereNull('invoice_id')->where('match_status', '!=', 'ignored')->where('status', '!=', 'returned')->count();
-        if ($unmatched > 0) {
-            $items[] = new ControlItem('courier_unmatched', 'warn', 'Pošiljke bez fakture', sprintf('%d pošiljki nema izlaznu fakturu u aplikaciji; otkup se ne može zatvoriti na kupca.', $unmatched), route('courier.index', ['status' => 'unmatched']), 'Veži ručno ili označi bez fakture');
+            foreach (\App\Models\CourierSettlement::where('organization_id', $orgId)->where('status', '!=', 'paid')->get() as $st) {
+                if ($st->status === 'discrepancy') {
+                    $items[] = new ControlItem('courier_discrepancy', 'warn', 'Obračun kurira s neslaganjem', sprintf('Obračun %s: %s', $st->number, \Illuminate\Support\Str::limit((string) $st->note, 160)), route('courier.index'), 'Provjeri s kurirom');
+                } elseif ($st->settled_on->lt($today->copy()->subDays((int) config('courier.payment_days', 3) + 5))) {
+                    $items[] = new ControlItem('courier_unpaid', 'warn', 'Obračun kurira bez uplate', sprintf('Obračun %s od %s, neto %s, uplata nije prepoznata na izvodu.', $st->number, $st->settled_on->format('d.m.Y'), \App\Domain\Money\Money::format($st->net_amount, $st->currency)), route('courier.index'), 'Upari uplatu ili pitaj kurira');
+                }
+            }
+            $unmatched = \App\Models\CourierShipment::where('organization_id', $orgId)->whereNull('invoice_id')->where('match_status', '!=', 'ignored')->where('status', '!=', 'returned')->count();
+            if ($unmatched > 0) {
+                $items[] = new ControlItem('courier_unmatched', 'warn', 'Pošiljke bez fakture', sprintf('%d pošiljki nema izlaznu fakturu u aplikaciji; otkup se ne može zatvoriti na kupca.', $unmatched), route('courier.index', ['status' => 'unmatched']), 'Veži ručno ili označi bez fakture');
+            }
         }
 
         // 12. ERP kasni: posljednji paket stariji od dozvoljenog; prikazuje se datum zadnjeg pouzdanog presjeka (codex test 9)

@@ -33,6 +33,7 @@ class CourierTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config()->set('courier.enabled', true); // modul je podrazumijevano isključen
         Storage::fake(config('documents.disk'));
         $this->setUpInvoiceWorld();
         $this->today = Carbon::parse('2026-12-16');
@@ -178,5 +179,25 @@ class CourierTest extends TestCase
         $this->actingAs($this->milos)->post('/kuriri/posiljka/'.$s5->id, ['action' => 'link', 'invoice_number' => 'IF-2026-505'])->assertRedirect();
         $this->assertSame('0.0000', OpenAmount::of($inv5->fresh()));
         $this->assertTrue((bool) $s5->fresh()->cod_allocated);
+    }
+
+    public function test_disabled_module_disappears_and_invoices_return_to_plan(): void
+    {
+        $this->importShipments();
+        $sync = app(\App\Domain\Treasury\PlanEventSync::class);
+        $sync->sync($this->org, $this->today);
+        $active = fn (string $type) => \App\Models\PlanEvent::where('source_type', $type)->whereNotIn('status', ['cancelled', 'realized'])->count();
+        $this->assertGreaterThan(0, $active(\App\Models\CourierShipment::class));
+        $this->assertSame(0, $active(Invoice::class));
+
+        config()->set('courier.enabled', false);
+        $sync->sync($this->org, $this->today);
+        $this->assertSame(0, $active(\App\Models\CourierShipment::class));
+        $this->assertSame(2, $active(Invoice::class), 'fakture kupaca su opet u planu, svaka jednom');
+        $this->assertGreaterThan(0, \App\Models\CourierShipment::count(), 'podaci se ne brišu');
+
+        $this->actingAs($this->milos)->get('/kuriri')->assertNotFound();
+        $this->actingAs($this->milos)->post('/kuriri/uvoz')->assertNotFound();
+        $this->actingAs($this->milos)->get('/kontrole')->assertOk()->assertDontSee('Kuriri')->assertDontSee('Pošiljke bez fakture');
     }
 }

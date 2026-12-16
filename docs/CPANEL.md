@@ -28,7 +28,7 @@ Ako cPanel ne dozvoljava document root van `public_html`, subdomen se usmjeri na
 4. Document root subdomena → `current/public`.
 5. Migracije i seed (demo baza, sintetički podaci) preko cron „jednom“ unosa ili Terminal ikone u cPanelu ako postoji:
    `cd ~/wings-finance/current && php artisan migrate --force && php artisan db:seed --force`
-   Seed pravi demo naloge (`milos@demo.local`, `ena@demo.local`, `knjigovodja@demo.local` …, lozinka `demo1234`, promijeniti odmah), banke i izvode, fakture, plan, zalihe (Komoran demo) i kurira (X Express demo) iz `database/seeders/data`. Seed je idempotentan: ponovno pokretanje ne duplira.
+   Seed pravi demo naloge (`milos@demo.local`, `ena@demo.local`, `knjigovodja@demo.local` …, lozinka `demo1234`, promijeniti odmah), banke i izvode, fakture, plan, zalihe (Komoran demo) iz `database/seeders/data`. Seed je idempotentan: ponovno pokretanje ne duplira.
    Zatim `php artisan optimize` (config, route i view keš) i `php artisan storage:unlink` nije potreban: privatni dokumenti se ne služe direktno.
 6. Provjera: `https://finance-claude.wingsmedia.ba/up` vraća 200; prijava sa demo nalogom; uključi MFA za direktora.
 

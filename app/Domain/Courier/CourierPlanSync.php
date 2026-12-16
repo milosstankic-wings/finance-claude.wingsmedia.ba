@@ -19,6 +19,13 @@ class CourierPlanSync
     public function sync(Organization $organization, Carbon $today): array
     {
         $stats = ['created' => 0, 'updated' => 0, 'cancelled' => 0, 'via_courier' => []];
+        if (! config('courier.enabled')) {
+            // Isključen modul: otkup izlazi iz plana, a fakture kupaca se u plan vraćaju kao obična potraživanja.
+            $stats['cancelled'] = PlanEvent::where('organization_id', $organization->id)->where('source_type', CourierShipment::class)->whereNotIn('status', ['cancelled', 'realized'])
+                ->update(['status' => 'cancelled', 'note' => 'Modul Kuriri je isključen']);
+
+            return $stats;
+        }
         $rate = $this->averageCommissionRate($organization);
         $lead = (int) config('courier.settlement_days', 7) + (int) config('courier.payment_days', 3);
         $shipments = CourierShipment::where('organization_id', $organization->id)->whereNotNull('cod_amount')->where('cod_amount', '>', 0)->get();
