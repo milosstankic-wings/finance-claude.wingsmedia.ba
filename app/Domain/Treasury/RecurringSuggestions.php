@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 /**
  * Prijedlozi fiksnih troškova iz plaćanja na izvodima. Samo prijedlog: u plan ulazi tek kad ga korisnik potvrdi.
  *
- * Trošak se predlaže kad se ista druga strana plaća najmanje u tri od posljednja četiri završena mjeseca, najviše dva puta
+ * Trošak se predlaže kad se ista druga strana plaća najmanje u tri mjeseca od posljednja četiri završena i tekućeg, najviše dva puta
  * mjesečno, i kad je iznos sličan ili opis govori da je račun redovan (najam, struja, telefon, kamata…).
  * Plate, porezi, isplate vlasniku i kretanja između vlastitih računa se ne predlažu: imaju svoja mjesta u aplikaciji.
  */
@@ -68,7 +68,7 @@ class RecurringSuggestions
         $byMonth = $group->groupBy(fn (Transaction $t) => $t->booked_on->format('Y-m'));
         $full = $byMonth->reject(fn ($g, $month) => $month === $thisMonth);
         $lastMonth = $today->copy()->startOfMonth()->subMonth()->format('Y-m');
-        if ($full->count() < self::MIN_MONTHS || (! $full->has($lastMonth) && ! $byMonth->has($thisMonth)) || $full->max(fn ($g) => $g->count()) > 2) {
+        if ($full->count() < 2 || $byMonth->count() < self::MIN_MONTHS || (! $full->has($lastMonth) && ! $byMonth->has($thisMonth)) || $full->max(fn ($g) => $g->count()) > 2) {
             return null;
         }
         $totals = $full->map(fn ($g) => Money::abs(Money::add(...$g->pluck('amount')->all())));
@@ -110,8 +110,8 @@ class RecurringSuggestions
         } elseif (trim($account, '0') !== '' && ! preg_match('/0{9,}$/', $account)) {
             $id = 'racun:'.$account;
         } else {
-            $words = array_values(array_filter(explode(' ', $name), fn ($w) => strlen($w) > 2 && ! preg_match('/\d/', $w) && ! in_array($w, ['doo', 'the'], true)));
-            $id = $words === [] ? '' : 'naziv:'.$words[0];
+            $words = array_values(array_filter(explode(' ', $name), fn ($w) => strlen($w) > 2 && ! preg_match('/\d/', $w) && ! in_array($w, ['doo', 'the', 'www', 'com', 'http', 'https', 'crd', 'trx', 'terminal'], true)));
+            $id = $words === [] ? '' : 'naziv:'.implode(' ', array_slice($words, 0, 2));
         }
 
         return $id === '' ? '' : hash('sha256', $id.'|'.$t->currency);

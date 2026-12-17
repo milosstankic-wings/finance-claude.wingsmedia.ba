@@ -67,6 +67,16 @@ class RecurringSuggestionsTest extends TestCase
         $this->assertSame(0, RecurringCost::count() + PlanEvent::count(), 'prijedlog ne mijenja plan');
     }
 
+    public function test_dva_sajta_kartica_bez_broja_racuna_su_dva_troska(): void
+    {
+        foreach (['09', '10', '11'] as $m) {
+            $this->paid("2026-$m-16", '19.70', 'WWW.MAKE.COM', '10.59USD');
+            $this->paid("2026-$m-22", '390.00', 'WWW.DRUGISAJT.COM', '199.00USD');
+        }
+
+        $this->assertSame(['WWW.DRUGISAJT.COM' => '390.0000', 'WWW.MAKE.COM' => '19.7000'], app(RecurringSuggestions::class)->list($this->org, Carbon::today())->pluck('amount', 'name')->all());
+    }
+
     public function test_potvrda_unosi_trosak_a_odbijeni_se_ne_nudi_ponovo(): void
     {
         $this->world();
