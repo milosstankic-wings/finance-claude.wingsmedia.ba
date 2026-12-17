@@ -44,6 +44,9 @@ class TransferMatcher
         $outs = $movable->filter(fn (Transaction $t) => Money::cmp($t->amount, '0') < 0);
         $ins = $movable->filter(fn (Transaction $t) => Money::cmp($t->amount, '0') > 0);
         $used = [];
+        // traži se samo po okolnim danima: poređenje svakog odliva sa svakim prilivom traje minutama kad ima hiljade stavki
+        $insByDay = $ins->groupBy(fn (Transaction $t) => $t->booked_on->toDateString());
+        $byAccountDay = $all->groupBy(fn (Transaction $t) => $t->bank_account_id.'|'.$t->booked_on->toDateString());
 
         // 0) kupovina deviza za plaćanje u inostranstvo: obje strane nose istu referencu banke
         $byReference = $ins->filter(fn (Transaction $t) => self::coverReference($t) !== null)->groupBy(fn (Transaction $t) => self::coverReference($t));
@@ -62,14 +65,14 @@ class TransferMatcher
             if (isset($used[$out->id])) {
                 continue;
             }
+            $near = collect(range(-$days, $days))->flatMap(fn (int $d) => $insByDay->get($out->booked_on->copy()->addDays($d)->toDateString(), []));
             // 1) interni prenos u istoj valuti
-            $candidate = $ins->first(function (Transaction $in) use ($out, $used, $days) {
+            $candidate = $near->first(function (Transaction $in) use ($out, $used) {
                 return ! isset($used[$in->id])
                     && $in->bank_account_id !== $out->bank_account_id
-                    && $this->ownMovement->possible($out) && $this->ownMovement->possible($in)
                     && $in->currency === $out->currency
                     && Money::cmp($in->amount, Money::abs($out->amount)) === 0
-                    && abs($in->booked_on->diffInDays($out->booked_on, false)) <= $days;
+                    && $this->ownMovement->possible($out) && $this->ownMovement->possible($in);
             });
             if ($candidate) {
                 $this->link('internal_transfer', $out, $candidate, null, null);
@@ -79,15 +82,14 @@ class TransferMatcher
                 continue;
             }
             // 2) konverzija u drugu valutu
-            $candidate = $ins->first(function (Transaction $in) use ($out, $used, $days) {
+            $candidate = $near->first(function (Transaction $in) use ($out, $used) {
                 return ! isset($used[$in->id])
                     && $in->bank_account_id !== $out->bank_account_id
                     && $in->currency !== $out->currency
-                    && abs($in->booked_on->diffInDays($out->booked_on, false)) <= $days
                     && $this->looksLikeConversion($out, $in);
             });
             if ($candidate) {
-                $fee = $this->findFee($out, $all, $used);
+                $fee = $this->findFee($out, $byAccountDay->get($out->bank_account_id.'|'.$out->booked_on->toDateString(), collect()), $used);
                 $this->link('fx_conversion', $out, $candidate, $fee, $this->conversionRate($out, $candidate));
                 $used[$out->id] = $used[$candidate->id] = true;
                 if ($fee) {
@@ -137,13 +139,11 @@ class TransferMatcher
         }
     }
 
-    private function findFee(Transaction $out, Collection $all, array $used): ?Transaction
+    private function findFee(Transaction $out, Collection $sameDay, array $used): ?Transaction
     {
-        return $all->first(function (Transaction $t) use ($out, $used) {
+        return $sameDay->first(function (Transaction $t) use ($out, $used) {
             return ! isset($used[$t->id])
                 && $t->id !== $out->id
-                && $t->bank_account_id === $out->bank_account_id
-                && $t->booked_on->equalTo($out->booked_on)
                 && Money::cmp($t->amount, '0') < 0
                 && ($t->kind === 'fee' || preg_match('/naknad|provizij/iu', (string) $t->description) === 1);
         });
