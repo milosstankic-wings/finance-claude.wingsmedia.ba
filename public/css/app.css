@@ -25,27 +25,32 @@ p { margin: 0 0 .75rem; }
 .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .mono { font-family: var(--mono); }
 
-/* Navigacija: na računaru bočni meni, na telefonu dugme „Meni“ */
-.shell { display: flex; flex: 1; align-items: flex-start; }
-.content { flex: 1; min-width: 0; min-height: 100vh; display: flex; flex-direction: column; }
-.sidebar { position: sticky; top: 0; z-index: 20; flex: 0 0 230px; height: 100vh; display: flex; flex-direction: column; gap: 1rem; padding: 1rem .75rem; background: var(--surface); border-right: 1px solid var(--line); }
-.sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 0 .5rem; }
-.brand { display: flex; align-items: center; gap: .5rem; font-weight: 700; color: var(--navy); text-decoration: none; white-space: nowrap; }
-.brand img { height: 28px; width: auto; display: block; }
-.brand span { color: var(--indigo); }
-.nav { display: flex; flex-direction: column; gap: .15rem; flex: 1; min-height: 0; overflow-y: auto; }
-.nav a { padding: .55rem .8rem; border-radius: 8px; text-decoration: none; color: var(--navy); font-weight: 500; }
-.nav a.active, .nav a:hover { background: var(--info-bg); color: var(--indigo); }
-.nav a.active { background: var(--indigo-pale); }
-.user { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; font-size: .9rem; padding: .75rem .5rem 0; border-top: 1px solid var(--line); }
-.user form { margin: 0; }
-.btn.menu-toggle { display: none; }
-@media (max-width: 959px) {
-  .shell { display: block; }
-  .sidebar { height: auto; max-height: 100vh; padding: .5rem .75rem; gap: .5rem; border-right: 0; border-bottom: 1px solid var(--line); }
-  .btn.menu-toggle { display: inline-flex; }
-  .sidebar:not(.open) .nav, .sidebar:not(.open) .user { display: none; }
+/* Navigacija: isti meni kao u aplikaciji evidencije; na telefonu gornja traka i ladica s lijeve strane */
+.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
+.content { min-width: 0; display: flex; flex-direction: column; }
+.sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 18px 12px; background: var(--surface); border-right: 1px solid var(--line); }
+.brand { display: flex; flex-direction: column; gap: 8px; padding: 0 10px 18px; }
+.brand .logo { height: 34px; width: auto; align-self: flex-start; }
+.eyebrow { display: inline-block; background: var(--mint); color: var(--navy); text-transform: uppercase; font-size: 11px; font-weight: 500; letter-spacing: .04em; padding: 3px 10px; border-radius: 32px; }
+.sidebar a { padding: 9px 14px; border-radius: 32px; font-weight: 500; font-size: 14px; color: var(--navy); text-decoration: none; }
+.sidebar a:hover { background: var(--info-bg); }
+.sidebar a[aria-current="page"] { background: var(--indigo); color: #fff; }
+.sidebar .sep { flex: none; height: 1px; background: var(--line); margin: 10px 8px; }
+.sidebar form { margin: 0; padding: 4px 12px; }
+.topbar, .backdrop { display: none; }
+@media (max-width: 860px) {
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .topbar { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 30; background: var(--surface); border-bottom: 1px solid var(--line); padding: 10px 16px; }
+  .topbar .logo { height: 28px; width: auto; flex: none; }
+  .topbar-title { flex: 1; min-width: 0; font-weight: 600; color: var(--navy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid var(--line); padding-left: 12px; }
+  .burger { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1.5px solid var(--navy); background: var(--surface); color: var(--navy); border-radius: 32px; cursor: pointer; }
+  .backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,70,.45); }
+  .backdrop:not([hidden]) { display: block; }
+  .sidebar { position: fixed; z-index: 50; top: 0; bottom: 0; left: 0; width: min(84vw, 300px); height: 100dvh; padding-bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-102%); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; }
+  .shell.nav-open .sidebar { transform: none; visibility: visible; transition: transform .2s ease; box-shadow: 8px 0 32px rgba(0,0,70,.18); }
+  .sidebar a { padding: 12px 14px; }
 }
+@media (prefers-reduced-motion: reduce) { .sidebar { transition: none !important; } }
 
 main { max-width: 1280px; width: 100%; margin: 0 auto; padding: 1rem; flex: 1; }
 .page-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1rem; margin-bottom: 1rem; }

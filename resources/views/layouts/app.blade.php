@@ -27,25 +27,30 @@
         ['help.index', 'Uputstvo', null],
     ];
 @endphp
-<div class="shell">
-<header class="sidebar" id="sidebar">
-    <div class="sidebar-head">
-        <a class="brand" href="{{ route('today') }}"><img src="{{ asset('img/wings-media-logo.svg') }}" alt="Wings Media"><span>Finance</span></a>
-        <button class="btn small menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.getElementById('sidebar').classList.toggle('open'))">Meni</button>
-    </div>
-        <nav class="nav" aria-label="Glavna navigacija">
-            @foreach ($nav as $item)
-                @php [$route, $label, $perm] = $item; @endphp
-                @if (\Illuminate\Support\Facades\Route::has($route) && ($perm === null || (is_array($perm) ? auth()->user()?->canAny($perm) : auth()->user()?->can($perm))))
-                    <a href="{{ route($route) }}" class="{{ request()->routeIs($item[3] ?? str_replace('.index', '', $route).'*') ? 'active' : '' }}">{{ $label }}</a>
-                @endif
-            @endforeach
-        </nav>
-        <div class="user">
-            <span class="muted">{{ auth()->user()?->name }}</span>
-            <form method="POST" action="{{ route('logout') }}">@csrf<button class="btn small" type="submit">Odjava</button></form>
-        </div>
+<div class="shell" id="shell">
+{{-- Telefon: gornja traka s dugmetom, a meni se otvara s lijeve strane (isto kao u aplikaciji evidencije). --}}
+<header class="topbar">
+    <img class="logo" src="{{ asset('img/wings-media-logo.svg') }}" alt="Wings Media">
+    <span class="topbar-title">@yield('title', 'Wings Finance')</span>
+    <button type="button" class="burger" id="burger" aria-label="Otvori meni" aria-expanded="false" aria-controls="sidebar">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
 </header>
+<div class="backdrop" id="backdrop" hidden></div>
+<nav class="sidebar" id="sidebar" aria-label="Glavna navigacija">
+    <div class="brand">
+        <img class="logo" src="{{ asset('img/wings-media-logo.svg') }}" alt="Wings Media">
+        <span><span class="eyebrow">Finansije</span></span>
+    </div>
+    @foreach ($nav as $item)
+        @php [$route, $label, $perm] = $item; @endphp
+        @if (\Illuminate\Support\Facades\Route::has($route) && ($perm === null || (is_array($perm) ? auth()->user()?->canAny($perm) : auth()->user()?->can($perm))))
+            <a href="{{ route($route) }}" @if (request()->routeIs($item[3] ?? str_replace('.index', '', $route).'*')) aria-current="page" @endif>{{ $label }}</a>
+        @endif
+    @endforeach
+    <div class="sep"></div>
+    <form method="POST" action="{{ route('logout') }}">@csrf<button class="btn small" type="submit">Odjava ({{ auth()->user()?->name }})</button></form>
+</nav>
 <div class="content">
 <main>
     @if (session('status'))<div class="alert ok">{{ session('status') }}</div>@endif
@@ -57,6 +62,25 @@
 <footer>Wings Finance ·@if (config('app.demo')) demo sa sintetičkim podacima ·@endif podaci osvježeni {{ now()->timezone('Europe/Sarajevo')->format('d.m.Y H:i') }}</footer>
 </div>
 </div>
+<script>
+// Meni na telefonu: otvara ga dugme, a zatvara dodir izvan menija, izbor stavke ili taster Esc.
+(function () {
+    const shell = document.getElementById('shell'), btn = document.getElementById('burger'), back = document.getElementById('backdrop'), nav = document.getElementById('sidebar');
+    function set(open) {
+        shell.classList.toggle('nav-open', open);
+        back.hidden = !open;
+        btn.setAttribute('aria-expanded', String(open));
+        btn.setAttribute('aria-label', open ? 'Zatvori meni' : 'Otvori meni');
+        document.body.style.overflow = open ? 'hidden' : '';
+        if (open) { nav.querySelector('a')?.focus(); } else if (nav.contains(document.activeElement)) { btn.focus(); }
+    }
+    btn.addEventListener('click', () => set(!shell.classList.contains('nav-open')));
+    back.addEventListener('click', () => set(false));
+    nav.addEventListener('click', e => { if (e.target.closest('a')) set(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && shell.classList.contains('nav-open')) set(false); });
+    window.matchMedia('(min-width: 861px)').addEventListener('change', e => { if (e.matches) set(false); });
+})();
+</script>
 @stack('scripts')
 </body>
 </html>
