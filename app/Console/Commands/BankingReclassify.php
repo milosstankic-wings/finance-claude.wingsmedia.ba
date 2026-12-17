@@ -16,7 +16,8 @@ class BankingReclassify extends Command
     public function handle(TransactionClassifier $classifier): int
     {
         $changed = 0;
-        $query = Transaction::whereIn('kind', ['external', 'unclassified'])->whereIn('match_status', ['unmatched', 'suggested'])->whereNull('transfer_link_id')
+        $query = Transaction::where(fn ($q) => $q->whereIn('kind', ['external', 'unclassified'])->orWhere(fn ($q) => $q->where('kind', 'fee')->where('description', 'like', '%Term ID%')))
+            ->whereIn('match_status', ['unmatched', 'suggested'])->whereNull('transfer_link_id')
             ->where(fn ($q) => $q->whereNull('classified_by')->orWhere('classified_by', '!=', 'user'));
         foreach ($query->lazyById() as $t) {
             $classifier->apply($t);

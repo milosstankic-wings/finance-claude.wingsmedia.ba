@@ -124,4 +124,4 @@
 - Banke → „Pazar radnji“ (`/banke/pazar`): kartice po radnji na dan prodaje, položena gotovina, povrati kupcima i provizija, po danu i mjesecu. Sve se čita s NLB izvoda (`ShopTakings`), bez novih tabela; nazivi radnji po terminalu su u `config/retail.php`.
 - Odliv u punom iznosu s oznakom terminala (povrat kupcu, kupovina karticom firme) više nije bankarska naknada; postojeće ispravlja `banking:reclassify`.
 - Čeka: dnevna gotovina iz kase prije pologa (`connector/istrazivanje-pazar.sql`).
-- Testovi: 269 (268 prolazi, 1 preskočen).
+- Testovi: 270 (269 prolazi, 1 preskočen).

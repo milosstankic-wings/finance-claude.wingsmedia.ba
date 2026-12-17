@@ -93,6 +93,13 @@ class ShopTakingsTest extends TestCase
         $this->assertArrayNotHasKey('ZZ000009', app(ShopTakings::class)->between($this->org->id, Carbon::parse('2026-12-01'), Carbon::parse('2026-12-31'))['shops']);
     }
 
+    public function test_reclassify_ispravlja_ranije_uvezene_povrate_i_kupovine(): void
+    {
+        Transaction::where('amount', '<', 0)->where('description', 'like', 'Term ID%')->update(['kind' => 'fee', 'flow_class' => 'operating']);
+
+        $this->artisan('banking:reclassify')->expectsOutput('Promijenjena vrsta: 2')->assertSuccessful();
+    }
+
     public function test_ekran_se_vidi_samo_uz_pravo_na_banke(): void
     {
         $this->actingAs($this->milos)->get('/banke/pazar')->assertOk()->assertSee('Radnja A')->assertSee('1.330,50')->assertDontSee('??????');
