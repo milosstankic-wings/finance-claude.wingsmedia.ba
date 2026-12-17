@@ -29,7 +29,7 @@ return [
         'loan_drawdown' => ['isplata kredita', 'isplata transe kredita', 'plasman kredita', 'pustanje kredita', 'povlacenje kredita', 'koristenje kredita', 'odobreni kredit', 'koriscenje okvirnog kredita', 'na trn za kreditnu partiju'],
         'loan_principal' => ['otplata kredita', 'glavnic', 'rata kredita', 'anuitet', 'uplata na osnovni konto za kredit', 'otplata glavnice', 'duga po okvirnom kreditu', 'na partiju kredita'],
         // NLB mjesečnu kamatu naplati kao „zatvaranje dugovanja po kreditu“; glavnica se vraća posebnim nalogom
-        'interest' => ['kamat', 'dugovanja po kreditu', 'dugovaranja po kreditu'],
+        'interest' => ['kamat', 'dugovanja po okvirnom kreditu', 'dugovanja po kreditu', 'dugovaranja po kreditu'],
         'fee' => ['naknad', 'provizij', 'troskov', 'trosak', 'odrzavanje racuna', 'clanarina', 'sms za period', 'konverzija ref'],
         'fx_conversion' => ['konverz', 'kupovina deviz', 'prodaja deviz', 'kupoprodaja', 'otkup deviz', 'menjacnic', 'mjenjacnic'],
         'internal_transfer' => ['prenos na vlastiti', 'prenos sredstava', 'prijenos sredstava', 'interni prenos', 'vlastiti racun'],
