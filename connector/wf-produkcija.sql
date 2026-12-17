@@ -44,6 +44,11 @@ SELECT CAST(m.anQId AS varchar(20)) AS source_id,
          WHERE l.acLnkKey = m.acKey AND l.acType = 'MS' ORDER BY o.anQId) AS related_source_id,
        RTRIM(m.acDocType) AS document_type,
        NULLIF(m.acPayMethod, '') AS payment_method,
+       (SELECT LEFT(STRING_AGG(x.broj, ', ') WITHIN GROUP (ORDER BY x.broj), 80) FROM (
+            SELECT DISTINCT COALESCE(NULLIF(LTRIM(RTRIM(o.acKeyView)), ''), CONCAT(LEFT(o.acKey, 2), '-', SUBSTRING(o.acKey, 3, 4), '-', RIGHT(o.acKey, 6))) AS broj
+            FROM dbo.tHE_MoveItem i JOIN dbo.tHE_LinkMoveItemOrderItem l ON l.anMoveItemQId = i.anQId
+            JOIN dbo.tHE_OrderItem oi ON oi.anQId = l.anOrderItemQId JOIN dbo.tHE_Order o ON o.acKey = oi.acKey
+            WHERE i.acKey = m.acKey) x) AS order_reference,
        COALESCE(m.adTimeChg, m.adTimeIns) AS modified_at
 FROM dbo.tHE_Move m
 WHERE m.acDocType IN ('3000', '3020', '3040', '3051', '3400', '3600')

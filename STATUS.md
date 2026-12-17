@@ -125,3 +125,10 @@
 - Odliv u punom iznosu s oznakom terminala (povrat kupcu, kupovina karticom firme) više nije bankarska naknada; postojeće ispravlja `banking:reclassify`.
 - Čeka: dnevna gotovina iz kase prije pologa (`connector/istrazivanje-pazar.sql`).
 - Testovi: 270 (269 prolazi, 1 preskočen).
+
+## Ciklus 18 (17.12.2026): povezivanje uplata s fakturama i dnevna kopija baze
+- Stanje prije: od 1.621 otvorene fakture kupcima (783.000 KM) povezane su bile samo 2 uplate, jer su se prepoznavali samo brojevi napisani tačno kao u PANTHEON-u, a svaka uplata je ponovo normalizovala sve partnere.
+- `PaymentMatcher`: spojen broj (`263000001511`), broj uz slova (`RN26-3000-001379`), skraćen broj uz prepoznatog partnera (`RN 1618`, faktura izdata prije uplate), više faktura u jednoj uplati i više spojenih brojeva, oba samo kad je zbir tačno jednak uplati. Automatski i dalje traži broj + partnera + valutu + iznos.
+- Partner se prepoznaje i po računu s kojeg je ranije plaćao i po rijetkoj riječi iz naziva uz pun broj fakture. Brojevi iz ranijih godina i doznake veće od cijelog duga partnera (kurir) više ne prave lažne prijedloge.
+- Broj predračuna: `connector/wf-predracuni.sql` dodaje `order_reference` u pogled `wf.izlazne_fakture`; uplata „po predračunu“ tada ide na fakturu koja je iz njega nastala. Pokreće administrator baze.
+- `reconciliation:run` radi svakog sata od 6 do 23. `db:backup` svaki dan u 05:30 (docs/CPANEL.md, odjeljak 7).

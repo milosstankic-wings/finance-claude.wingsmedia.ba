@@ -89,6 +89,11 @@ class ErpInvoiceMapper
             return ['status' => 'mapped', 'type' => Invoice::class, 'id' => $invoice->id];
         }
 
+        if (! empty($p['order_reference']) && $invoice->order_reference !== $p['order_reference'] && $invoice->erp_source_id !== null) {
+            $this->audit->record('invoice.order_reference', $invoice, ['order_reference' => $invoice->order_reference], ['order_reference' => $p['order_reference']], 'PANTHEON '.$record->source_id);
+            $invoice->forceFill(['order_reference' => $p['order_reference']])->save();
+        }
+
         $status = 'mapped';
         $compare = [
             'gross_amount' => [Money::round((string) $invoice->gross_amount), Money::round($gross)],

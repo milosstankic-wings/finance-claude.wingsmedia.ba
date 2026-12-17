@@ -305,4 +305,18 @@ class ErpInvoiceMappingTest extends TestCase
         $this->actingAs($user)->post(route('receivables.limit', $this->partner), ['payment_terms_days' => '']);
         $this->assertSame(['2026-12-01', '2026-12-11', '2026-12-01'], [$due('1'), $due('2'), $due('3')]);
     }
+
+    public function test_proforma_number_sent_later_is_added_to_existing_invoice_and_never_erased(): void
+    {
+        $row = ['number' => '26-3000-000122', 'partner_source_id' => '100', 'issue_date' => '2026-12-02', 'due_date' => '2026-12-20', 'currency' => 'BAM', 'gross_amount' => '500.00'];
+        $this->ingest([['entity' => 'invoice_out', 'source_id' => 'IZ-9', 'payload' => $row]]);
+        $this->assertNull(Invoice::first()->order_reference);
+
+        $this->ingest([['entity' => 'invoice_out', 'source_id' => 'IZ-9', 'payload' => $row + ['order_reference' => '26-0101-000562']]], 2);
+        $this->assertSame('26-0101-000562', Invoice::first()->order_reference);
+
+        $this->ingest([['entity' => 'invoice_out', 'source_id' => 'IZ-9', 'payload' => $row + ['order_reference' => null]]], 3);
+        $this->assertSame('26-0101-000562', Invoice::first()->order_reference);
+        $this->assertSame([1, 0], [Invoice::count(), ErpDiscrepancy::count()]);
+    }
 }

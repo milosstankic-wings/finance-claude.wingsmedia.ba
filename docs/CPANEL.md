@@ -48,6 +48,9 @@ Backup baze (phpMyAdmin → Export ili `mysqldump` kroz cron jednom) → raspaku
 - Demo nikad ne dobija stvarne tokene mejla ni ERP tajne.
 
 ## 7. Backup
+SQLite instalacije (novac, demo): `php artisan db:backup` svaki dan u 05:30 pravi provjerenu kopiju u `storage/app/backups` (14 posljednjih + prva u mjesecu, godinu dana). Neuspjeh se vidi u Kontrolama. Vraćanje: zaustavi cron, sačuvaj trenutnu bazu pod drugim imenom, kopiraj izabranu kopiju na `database/database.sqlite` (ukloni `-wal` i `-shm`), `php artisan optimize`. Kopija je na istom serveru i ne sadrži originalne PDF-ove iz `storage/app`; šifrovana kopija van servera još čeka izbor mjesta.
+
+MySQL:
 Dnevni `mysqldump` + `shared/storage` u arhivu, šifrovanje, prenos van servera (R2/S3) kroz raspored; mjesečni test vraćanja u čistu bazu.
 
 ## 8. Provjereno prije deploya (16.12.2026)
