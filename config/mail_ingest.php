@@ -2,7 +2,9 @@
 
 // Prijem izvoda i faktura iz odobrenih sandučadi (Microsoft 365 preko Grapha). Isključeno dok nema ključeva (docs/M365.md).
 return [
-    'driver' => env('MAIL_INGEST_DRIVER', 'none'), // none | graph
+    'driver' => env('MAIL_INGEST_DRIVER', 'none'), // none | graph | maildir
+    // maildir: sandučad na istom hostingu (cPanel: /home/<nalog>/mail), čita se s diska bez lozinke
+    'maildir_root' => env('MAIL_INGEST_MAILDIR_ROOT', ''),
     'mailboxes' => array_values(array_filter(array_map('trim', explode(',', (string) env('MAIL_INGEST_MAILBOXES', ''))))),
     'graph' => [
         'tenant_id' => env('MS_GRAPH_TENANT_ID'),

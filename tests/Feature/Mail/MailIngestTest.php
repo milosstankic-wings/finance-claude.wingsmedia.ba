@@ -85,6 +85,38 @@ class MailIngestTest extends BankingTestCase
         $this->assertSame('invoice', $service->classify('fakture@wingsmedia.ba', $this->envelope('5', 'x@y.ba', 'Pozdrav'), []));
     }
 
+    public function test_izvod_iz_sanduceta_na_hostingu_uzima_se_samo_od_banke(): void
+    {
+        $this->account('NLB USD', 'USD', '1250.00', '99900001');
+        $text = file_get_contents(__DIR__.'/../../Fixtures/banking/nlb_usd_v1.txt');
+        $root = storage_path('framework/testing/maildir-'.uniqid());
+        mkdir($root.'/novac.test/izvodi/new', 0770, true);
+        $mail = fn (string $id, string $from) => implode("\r\n", [
+            'From: "=?UTF-8?B?'.base64_encode('NLB Banka').'?=" <'.$from.'>', 'Message-ID: <'.$id.'>', 'Subject: =?UTF-8?Q?Izvod_ra=C4=8Duna?=',
+            'Content-Type: multipart/mixed;', "\tboundary=\"b1\"", '', '--b1', 'Content-Type: text/html', '', '<p>U prilogu</p>',
+            '--b1', 'Content-Type: image/png; name="logo.png"', 'Content-ID: <logo>', 'Content-Transfer-Encoding: base64', '', 'AAAA',
+            '--b1', 'Content-Type: text/plain', "Content-Disposition: attachment; filename*=UTF-8''izvod%20ra%C4%8Duna.txt", 'Content-Transfer-Encoding: base64', '', chunk_split(base64_encode($text)), '--b1--', '']);
+        file_put_contents($root.'/novac.test/izvodi/new/1.lazni', $mail('lazni@x', 'izvodi@nlb-rs.ba.prevara.example'));
+        config(['mail_ingest.driver' => 'maildir', 'mail_ingest.maildir_root' => $root, 'mail_ingest.mailboxes' => ['izvodi@novac.test']]);
+
+        $this->artisan('mail:ingest')->assertSuccessful();
+        $this->assertSame(0, Statement::count(), 'nepoznat pošiljalac ne može unijeti izvod');
+        $this->assertSame('ignored', MailMessage::sole()->status);
+
+        file_put_contents($root.'/novac.test/izvodi/new/2.pravi', $mail('pravi@x', 'izvodi@nlb-rs.ba'));
+        $this->artisan('mail:ingest')->assertSuccessful();
+        $message = MailMessage::where('message_id', '<pravi@x>')->sole();
+        $this->assertSame(['Izvod računa', 'processed'], [$message->subject, $message->status]);
+        $this->assertSame(['izvod računa.txt'], $message->attachments()->pluck('name')->all());
+        $this->assertSame('13', Statement::sole()->statement_number);
+
+        mkdir($root.'/novac.test/izvodi/cur');
+        rename($root.'/novac.test/izvodi/new/2.pravi', $root.'/novac.test/izvodi/cur/2.pravi');
+        $this->artisan('mail:ingest')->assertSuccessful();
+        $this->assertSame([1, 2], [Statement::count(), MailMessage::count()]);
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+
     public function test_command_is_disabled_without_driver(): void
     {
         config(['mail_ingest.driver' => 'none']);
