@@ -3,6 +3,7 @@
 @section('content')
     @php use App\Domain\Money\Money; $f = fn ($v, $c = 'BAM') => $v === null ? 'nepoznato' : Money::format($v, $c); $sl = ['accepted' => ['ok', 'prihvaćen'], 'needs_review' => ['warn', 'na provjeri'], 'duplicate' => ['muted', 'duplikat'], 'rejected' => ['bad', 'odbijen'], 'staged' => ['muted', 'u obradi']]; @endphp
     <div class="page-head"><h1>Banke</h1><span class="muted">stanje po izvodima na {{ \Illuminate\Support\Carbon::parse($asOf)->format('d.m.Y') }}</span>@can(\App\Domain\Access\Permissions::BANK_RECONCILE)<div class="actions"><a class="btn small" href="{{ route('banking.reconciliation') }}">Uparivanje</a></div>@endcan</div>
+    @include('partials.banking-tabs')
 
     <section class="card">
         <div class="card-title"><h2>Računi</h2><span class="meta">vlastiti novac, dug i slobodan limit; dug se računa jednom</span></div>
@@ -36,7 +37,7 @@
             <select name="account_id"><option value="">račun iz izvoda (automatski)</option>@foreach ($accounts as $row)<option value="{{ $row['account']->id }}">{{ $row['account']->name }} ({{ $row['account']->currency }})</option>@endforeach</select>
             <button class="btn primary" type="submit">Uvezi</button>
         </form>
-        <p class="small muted">Automatski prijem iz mejla (izvodi@) se uključuje nakon registracije u Microsoft 365; do tada ručni uvoz ili konektor.</p>
+        <p class="small muted">@if (config('mail_ingest.driver') === 'none')Automatski prijem iz mejla nije uključen, pa izvode ubacuj ručno.@else Izvodi koje banka šalje mejlom stižu sami. Ovdje ubaci one koji ne dolaze mejlom.@endif</p>
     </section>
     @endif
 

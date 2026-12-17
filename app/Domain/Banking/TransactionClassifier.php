@@ -50,6 +50,10 @@ class TransactionClassifier
                 }
             }
         }
+        // odliv u punom iznosu s opisa je povrat kupcu ili kupovina karticom firme, nije provizija
+        if (Money::cmp($tx->amount, '0') < 0 && CardTerminalLine::parse((string) $tx->description)?->isFullAmount((string) $tx->amount)) {
+            return ['kind' => 'external', 'flow_class' => 'operating'];
+        }
         // provizija banke po kartičnoj uplati: odliv s istom oznakom terminala kao i uplata
         if (Money::cmp($tx->amount, '0') < 0 && str_contains($desc, 'term id')) {
             return ['kind' => 'fee', 'flow_class' => self::KIND_FLOW['fee']];

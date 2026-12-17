@@ -118,3 +118,10 @@
 - Fiksni troškovi: prijedlozi s izvoda (`RecurringSuggestions`), u plan ulaze tek potvrdom, odbijeni se ne nude ponovo.
 - Meni je isti kao u aplikaciji evidencije, na telefonu ladica s lijeve strane.
 - Testovi: 262 (261 prolazi, 1 preskočen).
+
+## Ciklus 17 (17.12.2026): izvodi iz mejla i pazar radnji
+- Izvodi ASA i NLB Banja Luka stižu preusmjeravanjem iz Hotmaila na izvodi@novac.wingsmedia.ba (prosljeđivač bez lozinke, provjera svakih 10 minuta). NLB Sarajevo ne šalje mejlom.
+- Banke → „Pazar radnji“ (`/banke/pazar`): kartice po radnji na dan prodaje, položena gotovina, povrati kupcima i provizija, po danu i mjesecu. Sve se čita s NLB izvoda (`ShopTakings`), bez novih tabela; nazivi radnji po terminalu su u `config/retail.php`.
+- Odliv u punom iznosu s oznakom terminala (povrat kupcu, kupovina karticom firme) više nije bankarska naknada; postojeće ispravlja `banking:reclassify`.
+- Čeka: dnevna gotovina iz kase prije pologa (`connector/istrazivanje-pazar.sql`).
+- Testovi: 269 (268 prolazi, 1 preskočen).
