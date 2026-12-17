@@ -92,7 +92,7 @@ class MailIngestService
             'from_address' => $envelope->fromAddress, 'subject' => Str::limit($envelope->subject, 490), 'received_at' => $envelope->receivedAt,
             'classification' => $classification, 'status' => 'new',
         ]);
-        if (! $envelope->hasAttachments) {
+        if (! $envelope->hasAttachments || Str::contains(mb_strtolower($envelope->subject), config('mail_ingest.ignored_subjects', []))) {
             $message->update(['status' => 'ignored', 'classification' => self::CLASS_OTHER]);
 
             return 'other';

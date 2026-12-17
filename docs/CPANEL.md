@@ -90,3 +90,8 @@ Odluka Miloša 16.12.2026: `novac.wingsmedia.ba` je na postojećem cPanel nalogu
 - Folder `~/wings-novac`, document root `~/wings-novac/public`, SQLite u WAL režimu, `.env` i baza 600, sve osim `public` zatvoreno za druge korisnike. Cron svake minute.
 - `vendor/` je kopiran s demoa (isti `composer.lock`). Pri nadogradnji važi §10, u `~/wings-novac`, bez ijednog seedera.
 - U WAL režimu se baza ne kopira sa `cp` dok aplikacija radi: koristi `sqlite3 database/database.sqlite ".backup 'kopija.sqlite'"`.
+
+### Izvodi iz mejla (17.12.2026)
+Hotmail preusmjerava mejlove banaka na `izvodi@novac.wingsmedia.ba`. Adresa nije nalog s lozinkom, nego prosljeđivač na skriptu `connector/primi-mejl.sh`, koja poruku snimi u `storage/app/mail/<domena>/<ime>/new`; `mail:ingest` je čita svakih 10 minuta.
+- `.env`: `MAIL_INGEST_DRIVER=maildir`, `MAIL_INGEST_MAILDIR_ROOT=<putanja>/storage/app/mail`, `MAIL_INGEST_MAILBOXES=izvodi@novac.wingsmedia.ba`, `MAIL_INGEST_BANK_SENDERS=izvodi@asabanka.ba,homebank@nlb-rs.ba`.
+- Samo ovi pošiljaoci prolaze. NLB Sarajevo ne šalje izvode mejlom: ubacuju se ručno u Banke.

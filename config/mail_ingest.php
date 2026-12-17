@@ -19,6 +19,8 @@ return [
 
     // Klasifikacija: pošiljaoci banaka (adrese ili domeni) → izvod. Miloš dopunjava stvarnim adresama.
     'bank_senders' => array_values(array_filter(array_map('trim', explode(',', (string) env('MAIL_INGEST_BANK_SENDERS', 'nlb-rs.ba,nlb.ba,asabanka.ba'))))),
+    // NLB s iste adrese šalje i izvještaj o okvirnom kreditu i CMS pregled kartica: nisu izvodi, samo se evidentiraju
+    'ignored_subjects' => ['izvestaj po ugovoru', 'izvještaj po ugovoru', 'cms izv'],
     'statement_keywords' => ['izvod', 'statement', 'izvještaj o prometu', 'promet po računu'],
     'invoice_keywords' => ['faktura', 'fakture', 'račun', 'racun', 'invoice', 'predračun', 'predracun', 'proforma'],
     // Sandučad čiji je cijeli sadržaj jedne vrste (ime sandučeta → klasifikacija)

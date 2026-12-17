@@ -75,6 +75,14 @@ class MailIngestTest extends BankingTestCase
         $this->assertSame('warning', IntegrationHealth::where('integration', 'mail_ingest')->first()->status);
     }
 
+    public function test_bankin_izvjestaj_koji_nije_izvod_se_preskace(): void
+    {
+        $source = (new ArrayMailSource)->add('izvodi@test.local', $this->envelope('cms', 'homebank@nlb-rs.ba', 'CMS izv. 30.11.2026. za partiju 1'), [['info' => new MailAttachmentInfo('x', 'izvod.txt', 'text/plain', 5), 'bytes' => 'pregled']]);
+
+        $this->assertSame(['messages' => 1, 'statements' => 0, 'invoices' => 0, 'other' => 1, 'failed' => 0], $this->service($source)->run($this->org, ['izvodi@test.local']));
+        $this->assertSame('ignored', MailMessage::sole()->status);
+    }
+
     public function test_classification_by_sender_keywords_and_mailbox(): void
     {
         $service = $this->service(new ArrayMailSource);
