@@ -99,6 +99,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #a9c4f0; outline-
 .btn.big { padding: 1rem 1.5rem; font-size: 1.15rem; width: 100%; }
 .btn.small { padding: .3rem .6rem; font-size: .82rem; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
+.suggestion { padding: .85rem 0; border-top: 1px solid var(--indigo-pale); }
+.suggestion form { margin-top: .5rem; }
+.tabs { display: flex; gap: .25rem; margin: 0 0 1rem; border-bottom: 2px solid var(--indigo-pale); }
+.tabs a { padding: .6rem 1rem; text-decoration: none; color: var(--navy); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.tabs a.active { color: var(--indigo); border-bottom-color: var(--indigo); }
 .actions-row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 
 /* Dropzona i mobilni unos */

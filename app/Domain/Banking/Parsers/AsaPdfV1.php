@@ -13,6 +13,7 @@ use App\Domain\Money\Money;
  * - svaka stavka završava redom „Datum:“; redni broj, naziv i iznos mogu biti u susjednim redovima;
  * - duguje i potražuje se razlikuju samo po koloni; zbirovi i broj stavki na izvodu to provjeravaju;
  * - provizija banke i promet po kreditu nemaju račun ni naziv druge strane;
+ * - devizni izvod (EUR, USD): isti račun za obje valute, valuta je u zaglavlju i uz svaki iznos; potvrđeno na 29 izvoda iz 2026;
  * - račun se svaki dan zatvara prenosom na okvirni kredit: knjižno stanje je 0,00, a dug je odobreno − neiskorišćeno prekoračenje.
  */
 final class AsaPdfV1 implements StatementParser
@@ -49,6 +50,10 @@ final class AsaPdfV1 implements StatementParser
             throw new ParseException('ASA izvod: nedostaje broj izvoda, datum ili račun u zaglavlju.');
         }
 
+        if (preg_match('/DEVIZNI IZVOD/u', $text)) {
+            return $this->parseForeign($draft, $text);
+        }
+
         [$table, $summary] = array_pad(preg_split('/^.*Dug\.promet\s+Pot\.promet.*$/mu', $text, 2), 2, '');
         $counts = $this->summary($draft, explode("\n", $summary));
 
@@ -77,14 +82,78 @@ final class AsaPdfV1 implements StatementParser
         if ($block !== []) {
             $draft->warnings[] = 'Posljednja stavka nema datum i nije pročitana.';
         }
+        $this->checkCounts($draft, $counts);
+
+        return $draft;
+    }
+
+    private function parseForeign(StatementDraft $draft, string $text): StatementDraft
+    {
+        if (! preg_match('/Valuta:\s*([A-Z]{3})\b/u', $text, $m)) {
+            throw new ParseException('ASA devizni izvod: nedostaje valuta u zaglavlju.');
+        }
+        $draft->currency = $m[1];
+        [$table, $summary] = array_pad(preg_split('/^.*UKUPNO ZA IZVOD.*$/mu', $text, 2), 2, '');
+        $counts = $this->summary($draft, explode("\n", $summary));
+        $creditFrom = null;
+        $line = null;
+        $name = $purpose = [];
+        $flush = function () use (&$line, &$name, &$purpose, $draft): void {
+            if ($line !== null) {
+                $line->counterpartyName = implode(' ', $name) ?: null;
+                $line->description = trim(implode(' ', $purpose), ' /') ?: null;
+                $draft->lines[] = $line;
+            }
+            $line = null;
+            $name = $purpose = [];
+        };
+        foreach (explode("\n", $table) as $row) {
+            if (preg_match('/^(.*Duguje)(\s+Potražuje)\s*$/u', $row, $m)) {
+                $creditFrom = mb_strlen($m[1]) + intdiv(mb_strlen($m[2]), 2);
+
+                continue;
+            }
+            if ($creditFrom === null || trim($row) === '') {
+                continue;
+            }
+            if (preg_match('/^\s*(\d+)\.\s{2,}(\S+(?: \S+)*)/u', $row, $m)) {
+                $flush();
+                $line = new StatementLineDraft(bookingDate: $draft->statementDate, valueDate: $draft->statementDate, raw: ['line_no' => (int) $m[1], 'currency' => $draft->currency]);
+                $name[] = $m[2];
+            }
+            if ($line === null) {
+                continue;
+            }
+            if ($line->debit === null && preg_match('/(?<=\s)('.self::AMOUNT.')\s+'.$draft->currency.'\s*$/u', $row, $m)) {
+                $isCredit = mb_strlen(rtrim($row)) > $creditFrom + 4; // oznaka valute je desno od kolone
+                $line->debit = $isCredit ? '0.0000' : Money::parse($m[1]);
+                $line->credit = $isCredit ? Money::parse($m[1]) : '0.0000';
+            } elseif (preg_match('/^\s*Nalog:\s*(\S+)/u', $row, $m)) {
+                $line->bankReference = $m[1];
+            } elseif (preg_match('/^\s*\/(.+)$/u', $row, $m) || ($purpose !== [] && ! preg_match('/^\s*\.?\s*$/u', $row) && preg_match('/^\s+(\S.*)$/u', $row, $m))) {
+                $purpose[] = trim(preg_replace('/\s+/u', ' ', $m[1]));
+            } elseif (preg_match('/^\s*\d{2}-\d{2}-\d{2}\s+(\S.*?)\$\$\$/u', $row, $m)) {
+                $line->raw['payment_note'] = $m[1];
+            }
+            if ($line->counterpartyAccount === null && preg_match('/R\.kor:\s*([A-Z0-9]+)/u', $row, $m)) {
+                $line->counterpartyAccount = $m[1];
+            }
+        }
+        $flush();
+        $this->checkCounts($draft, $counts);
+
+        return $draft;
+    }
+
+    /** @param array<string, int> $counts */
+    private function checkCounts(StatementDraft $draft, array $counts): void
+    {
         foreach (['debit' => 'dugovnih', 'credit' => 'potražnih'] as $side => $label) {
             $found = count(array_filter($draft->lines, fn ($l) => $l->$side !== null && ! Money::isZero($l->$side)));
             if (isset($counts[$side]) && $counts[$side] !== $found) {
                 $draft->warnings[] = "Broj $label stavki na izvodu je {$counts[$side]}, pročitano je $found.";
             }
         }
-
-        return $draft;
     }
 
     /** @param list<string> $block */
@@ -95,6 +164,16 @@ final class AsaPdfV1 implements StatementParser
         $purpose = [];
         $afterOrder = false;
         foreach ($block as $row) {
+            // podaci o javnim prihodima stoje ispod datuma, pa pripadaju prethodnoj stavci
+            if (preg_match('/^\s*(Javni prihodi:|Opština:|Vrsta uplate:|Vrsta prihoda:\s*(.+?)\s*$)/u', $row, $m)) {
+                $previous = end($draft->lines);
+                if (isset($m[2]) && $previous !== false) {
+                    $previous->raw['tax_revenue'] = $m[2];
+                    $previous->description = trim($previous->description.' / '.$m[2], ' /');
+                }
+
+                continue;
+            }
             if ($line->debit === null && preg_match('/^(.*\s)('.self::AMOUNT.')\s*$/u', $row, $m) && mb_strlen(rtrim($row)) > $creditFrom - 25) {
                 $isCredit = mb_strlen(rtrim($row)) > $creditFrom;
                 $line->debit = $isCredit ? '0.0000' : Money::parse($m[2]);
@@ -134,6 +213,7 @@ final class AsaPdfV1 implements StatementParser
         }
         $line->counterpartyName = implode(' ', $name) ?: null;
         $line->description = trim(implode(' ', $purpose), ' /') ?: null;
+
         // plaćanje u inostranstvo: banka prijavi samo opis, primalac je iza reference
         if ($line->counterpartyName === null && preg_match('/^Prijenos sredstava za pokriće po ino pla[cć]anju.*\/\s*(.+)$/u', (string) $line->description, $m)) {
             $line->counterpartyName = trim($m[1]);

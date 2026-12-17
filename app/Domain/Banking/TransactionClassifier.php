@@ -54,6 +54,10 @@ class TransactionClassifier
         if (Money::cmp($tx->amount, '0') < 0 && str_contains($desc, 'term id')) {
             return ['kind' => 'fee', 'flow_class' => self::KIND_FLOW['fee']];
         }
+        // uplata vlastitoj banci gdje je svrha samo broj kreditne partije
+        if (Money::cmp($tx->amount, '0') < 0 && preg_match('/\bbank/', Str::ascii(mb_strtolower((string) $tx->counterparty_name))) && preg_match('/^\d{16}$/', trim((string) $tx->description))) {
+            return ['kind' => 'loan_principal', 'flow_class' => self::KIND_FLOW['loan_principal']];
+        }
         foreach (['loan_principal', 'loan_drawdown', 'interest', 'fee', 'owner', 'fx_conversion', 'internal_transfer'] as $kind) {
             if ($this->matches($desc, $keywords[$kind] ?? [])) {
                 if ($kind === 'loan_drawdown' && Money::cmp($tx->amount, '0') < 0) {

@@ -50,6 +50,7 @@ final class SimplePdfTextExtractor
         foreach ($pageIds as $pid) {
             $pageNo++;
             $dict = $objects[$pid]['dict'];
+            $fonts = $this->fontMaps($dict, $objects);
             $contentIds = [];
             if (preg_match('/\/Contents\s*\[([^\]]*)\]/', $dict, $m)) {
                 preg_match_all('/(\d+)\s+0\s+R/', $m[1], $refs);
@@ -65,7 +66,7 @@ final class SimplePdfTextExtractor
                 if ($stream === null) {
                     continue;
                 }
-                foreach ($this->textOperations($stream) as [$x, $y, $text]) {
+                foreach ($this->textOperations($stream, $fonts) as [$x, $y, $text]) {
                     $tokens[] = ['page' => $pageNo, 'x' => $x, 'y' => $y, 'text' => $text];
                 }
             }
@@ -107,7 +108,8 @@ final class SimplePdfTextExtractor
                 if (preg_match('/\/Length\s+(\d++)(?!\s+0\s+R)/', $dict, $lm)) {
                     $length = (int) $lm[1];
                 }
-                if ($length === null) {
+                // upisana dužina ume biti pogrešna (NLB): tada važi oznaka kraja, inače se progutaju sljedeći objekti
+                if ($length === null || ! str_contains(substr($raw, $dataStart + $length, 16), 'endstream')) {
                     $endStream = strpos($raw, 'endstream', $dataStart);
                     $length = $endStream === false ? 0 : $endStream - $dataStart;
                 }
@@ -270,111 +272,185 @@ final class SimplePdfTextExtractor
     }
 
     /**
+     * Cijeli tok se čita redom, ne isijecanjem između BT i ET: „ET“ se pojavljuje i u tekstu (npr. „MARKET“).
+     *
+     * @param  array<string, array<int, string>|null>  $fonts
      * @return list<array{0:float,1:float,2:string}>
      */
-    private function textOperations(string $stream): array
+    private function textOperations(string $stream, array $fonts = []): array
     {
         $out = [];
-        if (! preg_match_all('/BT(.*?)ET/s', $stream, $blocks)) {
-            return $out;
-        }
-        foreach ($blocks[1] as $block) {
-            $x = 0.0;
-            $y = 0.0;
-            $lineX = 0.0;
-            $lineY = 0.0;
-            $pos = 0;
-            $len = strlen($block);
-            $operands = [];
-            while ($pos < $len) {
-                $c = $block[$pos];
-                if (ctype_space($c)) {
-                    $pos++;
-
-                    continue;
-                }
-                if ($c === '(') {
-                    [$str, $pos] = $this->readString($block, $pos);
-                    $operands[] = ['str', $str];
-
-                    continue;
-                }
-                if ($c === '[') {
-                    [$arr, $pos] = $this->readArray($block, $pos);
-                    $operands[] = ['arr', $arr];
-
-                    continue;
-                }
-                if ($c === '/') {
-                    preg_match('/\/[^\s\/\[\]()<>]*/', $block, $m, 0, $pos);
-                    $pos += strlen($m[0]);
-                    $operands[] = ['name', $m[0]];
-
-                    continue;
-                }
-                if (preg_match('/[-+.0-9]+/A', $block, $m, 0, $pos)) {
-                    $pos += strlen($m[0]);
-                    $operands[] = ['num', (float) $m[0]];
-
-                    continue;
-                }
-                if (preg_match('/[A-Za-z\'"*]+/A', $block, $m, 0, $pos)) {
-                    $pos += strlen($m[0]);
-                    $op = $m[0];
-                    switch ($op) {
-                        case 'Td':
-                        case 'TD':
-                            $nums = $this->numbers($operands, 2);
-                            $lineX += $nums[0];
-                            $lineY += $nums[1];
-                            $x = $lineX;
-                            $y = $lineY;
-                            break;
-                        case 'Tm':
-                            $nums = $this->numbers($operands, 6);
-                            $lineX = $x = $nums[4];
-                            $lineY = $y = $nums[5];
-                            break;
-                        case 'T*':
-                            $x = $lineX;
-                            break;
-                        case 'Tj':
-                        case '\'':
-                        case '"':
-                            $last = end($operands);
-                            if ($last && $last[0] === 'str') {
-                                $text = $this->decodeText($last[1]);
-                                if (trim($text) !== '') {
-                                    $out[] = [$x, $y, $text];
-                                }
-                            }
-                            break;
-                        case 'TJ':
-                            $last = end($operands);
-                            if ($last && $last[0] === 'arr') {
-                                $text = '';
-                                foreach ($last[1] as $part) {
-                                    if ($part[0] === 'str') {
-                                        $text .= $this->decodeText($part[1]);
-                                    } elseif ($part[0] === 'num' && $part[1] < -200) {
-                                        $text .= ' ';
-                                    }
-                                }
-                                if (trim($text) !== '') {
-                                    $out[] = [$x, $y, $text];
-                                }
-                            }
-                            break;
-                    }
-                    $operands = [];
-
-                    continue;
-                }
+        $font = null;
+        $x = $y = $lineX = $lineY = 0.0;
+        $pos = 0;
+        $len = strlen($stream);
+        $operands = [];
+        while ($pos < $len) {
+            $c = $stream[$pos];
+            if (ctype_space($c)) {
                 $pos++;
+
+                continue;
             }
+            if ($c === '%') {
+                $pos += strcspn($stream, "\r\n", $pos);
+
+                continue;
+            }
+            if ($c === '<' && ($stream[$pos + 1] ?? '') !== '<') {
+                $end = strpos($stream, '>', $pos) ?: $len;
+                $operands[] = ['str', self::hexString(substr($stream, $pos + 1, $end - $pos - 1))];
+                $pos = $end + 1;
+
+                continue;
+            }
+            if ($c === '(') {
+                [$str, $pos] = $this->readString($stream, $pos);
+                $operands[] = ['str', $str];
+
+                continue;
+            }
+            if ($c === '[') {
+                [$arr, $pos] = $this->readArray($stream, $pos);
+                $operands[] = ['arr', $arr];
+
+                continue;
+            }
+            if ($c === '/') {
+                preg_match('/\/[^\s\/\[\]()<>]*/', $stream, $m, 0, $pos);
+                $pos += strlen($m[0]);
+                $operands[] = ['name', $m[0]];
+
+                continue;
+            }
+            if (preg_match('/[-+.0-9]+/A', $stream, $m, 0, $pos)) {
+                $pos += strlen($m[0]);
+                $operands[] = ['num', (float) $m[0]];
+
+                continue;
+            }
+            if (preg_match('/[A-Za-z\'"*]+/A', $stream, $m, 0, $pos)) {
+                $pos += strlen($m[0]);
+                $op = $m[0];
+                switch ($op) {
+                    case 'BT':
+                        $x = $y = $lineX = $lineY = 0.0;
+                        break;
+                    case 'Tf':
+                        foreach ($operands as $operand) {
+                            if ($operand[0] === 'name') {
+                                $font = $fonts[substr($operand[1], 1)] ?? null;
+                            }
+                        }
+                        break;
+                    case 'Td':
+                    case 'TD':
+                        $nums = $this->numbers($operands, 2);
+                        $lineX += $nums[0];
+                        $lineY += $nums[1];
+                        $x = $lineX;
+                        $y = $lineY;
+                        break;
+                    case 'Tm':
+                        $nums = $this->numbers($operands, 6);
+                        $lineX = $x = $nums[4];
+                        $lineY = $y = $nums[5];
+                        break;
+                    case 'T*':
+                        $x = $lineX;
+                        break;
+                    case 'Tj':
+                    case '\'':
+                    case '"':
+                        $last = end($operands);
+                        if ($last && $last[0] === 'str') {
+                            $text = $this->decodeText($last[1], $font);
+                            if (trim($text) !== '') {
+                                $out[] = [$x, $y, $text];
+                            }
+                        }
+                        break;
+                    case 'TJ':
+                        $last = end($operands);
+                        if ($last && $last[0] === 'arr') {
+                            $text = '';
+                            foreach ($last[1] as $part) {
+                                if ($part[0] === 'str') {
+                                    $text .= $this->decodeText($part[1], $font);
+                                } elseif ($part[0] === 'num' && $part[1] < -200) {
+                                    $text .= ' ';
+                                }
+                            }
+                            if (trim($text) !== '') {
+                                $out[] = [$x, $y, $text];
+                            }
+                        }
+                        break;
+                }
+                $operands = [];
+
+                continue;
+            }
+            $pos++;
         }
 
         return $out;
+    }
+
+    private static function hexString(string $hex): string
+    {
+        $hex = preg_replace('/[^0-9a-fA-F]/', '', $hex);
+
+        return (string) hex2bin(strlen($hex) % 2 === 0 ? $hex : $hex.'0');
+    }
+
+    /**
+     * Fontovi stranice s dvobajtnim znakovima (Identity-H): znak → slovo iz ToUnicode tabele.
+     *
+     * @param  array<int, array{dict:string, stream:?string, offset:int}>  $objects
+     * @return array<string, array<int, string>|null> null = obični jednobajtni font
+     */
+    private function fontMaps(string $pageDict, array $objects): array
+    {
+        if (preg_match('/\/Resources\s+(\d+)\s+0\s+R/', $pageDict, $m)) {
+            $pageDict = $objects[(int) $m[1]]['dict'] ?? '';
+        }
+        if (preg_match('/\/Font\s+(\d+)\s+0\s+R/', $pageDict, $m)) {
+            $list = $objects[(int) $m[1]]['dict'] ?? '';
+        } else {
+            $list = preg_match('/\/Font\s*<<(.*?)>>/s', $pageDict, $m) ? $m[1] : '';
+        }
+        preg_match_all('/\/([^\s\/<>\[\]()]+)\s+(\d+)\s+0\s+R/', $list, $refs, PREG_SET_ORDER);
+        $maps = [];
+        foreach ($refs as [, $name, $id]) {
+            $dict = $objects[(int) $id]['dict'] ?? '';
+            if (! preg_match('/\/Encoding\s*\/Identity-H/', $dict)) {
+                $maps[$name] = null;
+
+                continue;
+            }
+            $map = [];
+            if (preg_match('/\/ToUnicode\s+(\d+)\s+0\s+R/', $dict, $u) && isset($objects[(int) $u[1]])) {
+                $cmap = (string) $this->decodeStream($objects[(int) $u[1]]);
+                $char = fn (string $hex): string => (string) @iconv('UTF-16BE', 'UTF-8//IGNORE', self::hexString($hex));
+                preg_match_all('/beginbfchar(.*?)endbfchar/s', $cmap, $blocks);
+                preg_match_all('/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/', implode(' ', $blocks[1]), $pairs, PREG_SET_ORDER);
+                foreach ($pairs as [, $code, $to]) {
+                    $map[hexdec($code)] = $char($to);
+                }
+                preg_match_all('/beginbfrange(.*?)endbfrange/s', $cmap, $blocks);
+                preg_match_all('/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(?:<([0-9a-fA-F]+)>|\[([^\]]*)\])/', implode(' ', $blocks[1]), $ranges, PREG_SET_ORDER);
+                foreach ($ranges as $r) {
+                    $list = isset($r[4]) ? (preg_match_all('/<([0-9a-fA-F]+)>/', $r[4], $l) ? $l[1] : []) : null;
+                    for ($code = hexdec($r[1]), $n = 0; $code <= hexdec($r[2]) && $n < 65536; $code++, $n++) {
+                        $map[$code] = $list !== null ? $char($list[$n] ?? '') : $char(str_pad(dechex(hexdec($r[3]) + $n), 4, '0', STR_PAD_LEFT));
+                    }
+                }
+            }
+            $maps[$name] = $map;
+        }
+
+        return $maps;
     }
 
     private function numbers(array $operands, int $count): array
@@ -443,6 +519,13 @@ final class SimplePdfTextExtractor
             if ($c === ']') {
                 return [$items, $pos + 1];
             }
+            if ($c === '<') {
+                $end = strpos($s, '>', $pos) ?: $len;
+                $items[] = ['str', self::hexString(substr($s, $pos + 1, $end - $pos - 1))];
+                $pos = $end + 1;
+
+                continue;
+            }
             if ($c === '(') {
                 [$str, $pos] = $this->readString($s, $pos);
                 $items[] = ['str', $str];
@@ -461,8 +544,17 @@ final class SimplePdfTextExtractor
         return [$items, $pos];
     }
 
-    private function decodeText(string $bytes): string
+    /** @param array<int, string>|null $font */
+    private function decodeText(string $bytes, ?array $font = null): string
     {
+        if ($font !== null) {
+            $text = '';
+            foreach (str_split($bytes, 2) as $pair) {
+                $text .= $font[strlen($pair) === 2 ? unpack('n', $pair)[1] : ord($pair)] ?? '';
+            }
+
+            return $text;
+        }
         $utf8 = @iconv('CP1252', 'UTF-8//IGNORE', $bytes);
 
         return $utf8 === false ? $bytes : $utf8;
@@ -483,19 +575,24 @@ final class SimplePdfTextExtractor
         $out = [];
         foreach ($pages as $pageTokens) {
             $rows = [];
+            // red čine tekstovi do 1,6 pt ispod najvišeg; zaokruživanje na mrežu je razdvajalo tekstove iz istog reda
+            usort($pageTokens, fn ($a, $b) => $b['y'] <=> $a['y']);
+            $top = null;
             foreach ($pageTokens as $t) {
-                $key = (int) round($t['y'] / 2.0); // tolerancija ±1pt
-                $rows[$key][] = $t;
+                if ($top === null || $top - $t['y'] > 1.6) {
+                    $top = $t['y'];
+                    $rows[] = [];
+                }
+                $rows[array_key_last($rows)][] = $t;
             }
-            krsort($rows);
             $lines = [];
             foreach ($rows as $row) {
                 usort($row, fn ($a, $b) => $a['x'] <=> $b['x']);
                 $line = '';
                 foreach ($row as $t) {
                     $col = (int) round($t['x'] / self::CHAR_WIDTH_PT);
-                    if (strlen($line) < $col) {
-                        $line = str_pad($line, $col);
+                    if (mb_strlen($line) < $col) {
+                        $line .= str_repeat(' ', $col - mb_strlen($line));
                     } elseif ($line !== '') {
                         $line .= ' ';
                     }

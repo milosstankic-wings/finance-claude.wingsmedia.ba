@@ -8,7 +8,7 @@
         <h2>Šta radiš svaki dan</h2>
         <ol class="help-list">
             @if ($canImport)<li>Ubaci nove bankovne izvode u <a href="{{ route('banking.index') }}">Banke</a>.</li>@endif
-            @if ($canUpload)<li>Ubaci nove račune dobavljača u <a href="{{ route('documents.index') }}">Fakture</a> i potvrdi ih.</li>@endif
+            @if ($canUpload)<li>Ubaci nove račune dobavljača u <a href="{{ route('documents.index') }}">Dobavljače</a> i potvrdi ih.</li>@endif
             @can(\App\Domain\Access\Permissions::BANK_RECONCILE)<li>U <a href="{{ route('banking.reconciliation') }}">Uparivanju</a> spoji uplate koje aplikacija nije mogla sama.</li>@endcan
             @can(\App\Domain\Access\Permissions::CONTROLS_VIEW)<li>Pogledaj <a href="{{ route('controls.index') }}">Kontrole</a>. Ako nešto piše, riješi to ili javi Milošu.</li>@endcan
         </ol>

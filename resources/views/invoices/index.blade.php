@@ -1,14 +1,16 @@
 @extends('layouts.app')
-@section('title', 'Obaveze')
+@section('title', $direction === 'payable' ? 'Dobavljači' : 'Potraživanja')
 @section('content')
     @php
         use App\Domain\Invoices\InvoiceStatus; use App\Domain\Money\Money;
         $badge = ['verified' => '', 'awaiting_approval' => 'warn', 'approved' => 'ok', 'payment_planned' => 'ok', 'partially_paid' => 'warn', 'paid' => 'ok', 'reconciled' => 'ok', 'rejected' => 'bad', 'duplicate' => 'bad', 'cancelled' => 'muted', 'received' => 'muted', 'recognized' => ''];
         $types = ['invoice' => 'Faktura', 'proforma' => 'Predračun', 'advance_invoice' => 'Avansna', 'final_invoice' => 'Konačna', 'credit_note' => 'Knjižno odobrenje'];
     @endphp
-    <div class="page-head"><h1>{{ $direction === 'payable' ? 'Obaveze' : 'Potraživanja' }}</h1><span class="muted">{{ $direction === 'payable' ? 'šta dugujemo, kome i do kada' : 'šta nam duguju' }}</span>
+    <div class="page-head"><h1>{{ $direction === 'payable' ? 'Dobavljači' : 'Potraživanja' }}</h1><span class="muted">{{ $direction === 'payable' ? 'šta dugujemo, kome i do kada' : 'šta nam duguju' }}</span>
         <div class="actions">@include('partials.export')<a class="btn small" href="{{ route('invoices.partner-accounts') }}">Računi partnera</a><a class="btn small {{ $direction === 'payable' ? 'primary' : '' }}" href="{{ route('invoices.index', ['direction' => 'payable']) }}">Obaveze</a><a class="btn small {{ $direction === 'receivable' ? 'primary' : '' }}" href="{{ route('invoices.index', ['direction' => 'receivable']) }}">Potraživanja</a></div>
     </div>
+
+    @if ($direction === 'payable')@include('partials.supplier-tabs')@endif
 
     @if ($exposure)
     <div class="grid grid-3">
@@ -37,7 +39,7 @@
         <form method="GET" class="actions-row" style="margin-bottom:.75rem">
             <input type="hidden" name="direction" value="{{ $direction }}">
             <a class="btn small {{ $status ? '' : 'primary' }}" href="{{ route('invoices.index', ['direction' => $direction]) }}">Sve ({{ $counts->sum() }})</a>
-            <a class="btn small {{ $status === 'open' ? 'primary' : '' }}" href="{{ route('invoices.index', ['direction' => $direction, 'status' => 'open']) }}">Za plaćanje ({{ collect(InvoiceStatus::OPEN_FOR_PAYMENT)->sum(fn ($s) => $counts[$s] ?? 0) }})</a>
+            <a class="btn small {{ $status === 'open' ? 'primary' : '' }}" href="{{ route('invoices.index', ['direction' => $direction, 'status' => 'open']) }}">Odobreno za plaćanje ({{ collect(InvoiceStatus::OPEN_FOR_PAYMENT)->sum(fn ($s) => $counts[$s] ?? 0) }})</a>
             @foreach (['awaiting_approval', 'verified', 'paid', 'rejected'] as $s)
                 @if (($counts[$s] ?? 0) > 0)<a class="btn small {{ $status === $s ? 'primary' : '' }}" href="{{ route('invoices.index', ['direction' => $direction, 'status' => $s]) }}">{{ InvoiceStatus::LABELS[$s] }} ({{ $counts[$s] }})</a>@endif
             @endforeach

@@ -18,7 +18,7 @@ use App\Domain\Money\Money;
  *   2) datum valute, broj dokumenta („243342915/26“), KM, duguje, potražuje u KM protivvrijednosti;
  *   između njih može biti nastavak opisa (npr. broj naloga);
  * - „Obracun kursnih razlika“ ima 0,00 u valuti računa, a KM protivvrijednost ≠ 0: to je revalorizacija, ne promet;
- * - iznosi su u formatu 1.234,56.
+ * - iznosi su u formatu 1.234,56 (do proljeća 2026) ili 1,234.56.
  *
  * PRETPOSTAVKE (nisu viđene na primjerima, označene upozorenjem u draftu kad se dese):
  * - višestranični izvodi: zaglavlje tabele se ponavlja, stavke se nastavljaju preko „\f“;
@@ -27,7 +27,7 @@ use App\Domain\Money\Money;
  */
 final class NlbPdfV1 implements StatementParser
 {
-    private const AMOUNT = '(-?[0-9]{1,3}(?:\.[0-9]{3})*(?:,[0-9]{2})|-?[0-9]+,[0-9]{2})';
+    private const AMOUNT = '(-?[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|-?[0-9]{1,3}(?:,[0-9]{3})*\.[0-9]{2}|-?[0-9]+[.,][0-9]{2})';
 
     private const DATE = '([0-3][0-9]\.[01][0-9]\.[12][0-9]{3})';
 
@@ -46,15 +46,23 @@ final class NlbPdfV1 implements StatementParser
     public function parse(string $text, array $meta): StatementDraft
     {
         $text = str_replace("\r\n", "\n", $text);
+        // jedan PDF može nositi izvode za više valuta (viđeno 30.04.2026: EUR pa USD): čita se samo prvi, uz upozorenje
+        $parts = preg_split('/^(?=.*NLB Banka a\.d\.)/mu', $text);
+        $heads = array_values(array_filter($parts, fn ($p) => preg_match('/IZVOD\s+broj/i', $p) === 1));
         $draft = new StatementDraft(bankCode: 'nlb', parser: $this->name());
+        $id = fn (string $p): string => (preg_match('/IZVOD\s+broj:[^\n]*?(\d+)?\s*$/im', $p, $a) ? ($a[1] ?? '') : '').'|'.(preg_match('/Valuta:\s*([A-Z]{3})/u', $p, $b) ? $b[1] : '');
+        if (count($heads) > 1 && $id($heads[0]) !== $id($heads[1])) {
+            $text = $heads[0];
+            $draft->warnings[] = 'PDF sadrži više izvoda; pročitan je samo prvi. Ostale uvezi iz njihovih fajlova.';
+        }
 
-        if (preg_match('/IZVOD\s+broj:\s*(\d+)/i', $text, $m)) {
+        if (preg_match('/IZVOD\s+broj:\s*(\d+)/i', $text, $m) || preg_match('/IZVOD\s+broj:[^\n]*\n\s*(\d{1,4})\s*$/im', $text, $m)) {
             $draft->statementNumber = $m[1];
         }
         if (preg_match('/Datum:\s*'.self::DATE.'/u', $text, $m)) {
             $draft->statementDate = $this->isoDate($m[1]);
         }
-        if (preg_match('/Racun:\s*([0-9A-Z\-]+)/u', $text, $m)) {
+        if (preg_match('/Ra[cč]un:\s*([0-9A-Z\-]+)/u', $text, $m)) {
             $draft->accountNumber = $m[1];
         }
         if (preg_match('/IBAN:\s*([A-Z]{2}[0-9]{2}(?:\s?[0-9A-Z]{4}){2,7}(?:\s?[0-9A-Z]{1,4})?)/u', $text, $m)) {
@@ -110,6 +118,15 @@ final class NlbPdfV1 implements StatementParser
 
                 continue;
             }
+            // noviji izgled: iznos u valuti računa stoji u istom redu s nazivom bloka
+            if (preg_match('/^(Prethodno stanje|Ukupan dnevni promet|Novo stanje)\s+([A-Z]{2,3})\s+'.self::AMOUNT.'(?:\s+'.self::AMOUNT.')?\s*$/u', $trimmed, $m)) {
+                $rows[] = ['type' => 'label', 'label' => $m[1], 'line' => $i];
+                $rows[] = isset($m[4])
+                    ? ['type' => 'amounts', 'cur' => $m[2], 'debit' => Money::parse($m[3]), 'credit' => Money::parse($m[4]), 'line' => $i, 'block' => $m[1]]
+                    : ['type' => 'balance', 'cur' => $m[2], 'amount' => Money::parse($m[3]), 'line' => $i, 'block' => $m[1]];
+
+                continue;
+            }
             if (preg_match('/^(Prethodno stanje|Ukupan dnevni promet|Novo stanje)/u', $trimmed, $m)) {
                 $rows[] = ['type' => 'label', 'label' => $m[1], 'line' => $i];
 
@@ -130,6 +147,11 @@ final class NlbPdfV1 implements StatementParser
         $labelIdx = array_keys(array_filter($rows, fn ($r) => $r['type'] === 'label'));
         foreach ($rows as $idx => $row) {
             if ($row['type'] !== 'balance' && $row['type'] !== 'amounts') {
+                continue;
+            }
+            if (isset($row['block'])) {
+                $blocks[$row['block']][] = $row;
+
                 continue;
             }
             $prev = null;

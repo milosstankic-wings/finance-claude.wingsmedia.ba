@@ -8,6 +8,7 @@ use App\Models\Transaction;
 use App\Models\TransferLink;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Uparivanje vlastitih transfera na obje strane i konverzija valuta (codex 4.2).
@@ -43,6 +44,19 @@ class TransferMatcher
         $outs = $movable->filter(fn (Transaction $t) => Money::cmp($t->amount, '0') < 0);
         $ins = $movable->filter(fn (Transaction $t) => Money::cmp($t->amount, '0') > 0);
         $used = [];
+
+        // 0) kupovina deviza za plaćanje u inostranstvo: obje strane nose istu referencu banke
+        $byReference = $ins->filter(fn (Transaction $t) => self::coverReference($t) !== null)->groupBy(fn (Transaction $t) => self::coverReference($t));
+        foreach ($outs as $out) {
+            $reference = self::coverReference($out);
+            $in = $reference === null ? null : $byReference->get($reference)?->first(fn (Transaction $in) => ! isset($used[$in->id]) && $in->currency !== $out->currency);
+            if ($in) {
+                $this->link('fx_conversion', $out, $in, null, $this->conversionRate($out, $in));
+                $this->fillBam($out, $in, $reference);
+                $used[$out->id] = $used[$in->id] = true;
+                $counts['fx_conversions']++;
+            }
+        }
 
         foreach ($outs as $out) {
             if (isset($used[$out->id])) {
@@ -88,25 +102,39 @@ class TransferMatcher
 
     private function looksLikeConversion(Transaction $out, Transaction $in): bool
     {
-        $desc = mb_strtolower((string) $out->description.' '.(string) $in->description);
-        foreach (config('banking.classification_keywords.fx_conversion', []) as $kw) {
-            if (str_contains($desc, $kw)) {
-                return true;
-            }
-        }
-        if (! $this->ownMovement->possible($out) || ! $this->ownMovement->possible($in)) {
+        $desc = Str::ascii(mb_strtolower((string) $out->description.' '.(string) $in->description));
+        $named = Str::contains($desc, config('banking.classification_keywords.fx_conversion', []));
+        if (! $named && (! $this->ownMovement->possible($out) || ! $this->ownMovement->possible($in))) {
             return false; // isti iznos kod kupca i dobavljača je slučajnost, ne konverzija
         }
-        // bez opisa: iznosi u skladu s fiksnim kursom (EUR)
-        $tolerance = (string) config('banking.fx_conversion_tolerance_pct', '1.5');
+        // iznosi moraju odgovarati i kad opis kaže „konverzija“, inače se veže pogrešan par istog dana; banka na USD uzima veću razliku
+        $tolerance = (string) ($named ? config('banking.fx_conversion_named_tolerance_pct', '5') : config('banking.fx_conversion_tolerance_pct', '1.5'));
         $outBam = $out->currency === 'BAM' ? Money::abs($out->amount) : $out->amount_bam;
         $inBam = $in->currency === 'BAM' ? $in->amount : $in->amount_bam;
         if ($outBam === null || $inBam === null || Money::isZero($inBam)) {
-            return false;
+            return $named;
         }
         $diffPct = Money::mul(Money::div(Money::abs(Money::sub(Money::abs($outBam), Money::abs($inBam))), Money::abs($inBam), 8), '100');
 
         return Money::cmp($diffPct, $tolerance) <= 0;
+    }
+
+    private static function coverReference(Transaction $t): ?string
+    {
+        return preg_match('/pokri[cć]e po ino pla[cć]anju za referencu\s+(\d{9,})/iu', (string) $t->description, $m) ? $m[1] : null;
+    }
+
+    /** Devizni izvod ASA banke nema protivvrijednost: plaćeni KM iznos konverzije je stvarna vrijednost i za plaćanje s iste reference. */
+    private function fillBam(Transaction $out, Transaction $in, string $reference): void
+    {
+        if ($out->currency !== 'BAM' || Money::isZero($in->amount)) {
+            return;
+        }
+        $rate = Money::div(Money::abs($out->amount), $in->amount, 8);
+        $same = Transaction::where('bank_account_id', $in->bank_account_id)->whereNull('amount_bam')->where('description', 'like', '%'.$reference.'%')->get();
+        foreach ($same as $t) {
+            $t->update(['amount_bam' => FxConverter::convert($t->amount, $rate), 'fx_rate' => $rate]);
+        }
     }
 
     private function findFee(Transaction $out, Collection $all, array $used): ?Transaction

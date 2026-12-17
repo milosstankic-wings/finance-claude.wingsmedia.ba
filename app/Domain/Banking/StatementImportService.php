@@ -7,12 +7,15 @@ use App\Domain\Banking\Dto\StatementDraft;
 use App\Domain\Banking\Parsers\ParserRegistry;
 use App\Domain\Banking\Pdf\PdfText;
 use App\Domain\Money\Money;
+use App\Models\Bank;
 use App\Models\BankAccount;
+use App\Models\Organization;
 use App\Models\Statement;
 use App\Models\StatementLine;
 use App\Models\StoredFile;
 use App\Models\Transaction;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -100,6 +103,58 @@ class StatementImportService
         return array_keys($order);
     }
 
+    /**
+     * Računi firme koji se pojavljuju na izvodima, a nisu evidentirani. Početno stanje se uzima s najstarijeg izvoda.
+     * Izvod čiji naslov ne nosi naziv firme se preskače; valuta koju izvod ne navodi uzima se iz oznake u nazivu fajla.
+     *
+     * @param  list<string>  $paths
+     * @return list<BankAccount>
+     */
+    public function createMissingAccounts(array $paths): array
+    {
+        $org = Organization::where('is_default', true)->first() ?? throw new ImportException('Prvo pokreni: php artisan app:setup');
+        Bank::ensureDefaults();
+        $owner = mb_strtolower(implode(' ', array_slice(preg_split('/\s+/', trim($org->name)), 0, 2)));
+        $first = [];
+        foreach ($paths as $path) {
+            if (! str_ends_with(strtolower($path), '.pdf')) {
+                continue;
+            }
+            try {
+                $text = $this->pdfText->extract($path)->text;
+                $draft = $this->parsers->find($text, ['filename' => basename($path)])?->parse($text, ['filename' => basename($path)]);
+            } catch (\Throwable) {
+                continue; // grešku prijavi sam uvoz
+            }
+            $currency = $draft?->currency ?? (preg_match('/_(BAM|EUR|USD)_/', basename($path), $m) ? $m[1] : null);
+            if ($draft?->accountNumber === null || $draft->openingBalance === null || $currency === null || ! str_contains(mb_strtolower($text), $owner)) {
+                continue;
+            }
+            $key = preg_replace('/[^0-9A-Z]/i', '', $draft->accountNumber).$currency;
+            if (! isset($first[$key]) || $draft->statementDate < $first[$key][0]->statementDate) {
+                $first[$key] = [$draft, $currency];
+            }
+        }
+        $created = [];
+        foreach ($first as [$draft, $currency]) {
+            $bank = Bank::where('code', $draft->bankCode)->firstOrFail();
+            $plain = fn (string $n): string => preg_replace('/[^0-9A-Z]/i', '', $n);
+            if (BankAccount::where('currency', $currency)->get()->contains(fn (BankAccount $a) => $plain((string) $a->account_number) === $plain($draft->accountNumber))) {
+                continue;
+            }
+            $account = BankAccount::create([
+                'organization_id' => $org->id, 'bank_id' => $bank->id, 'name' => $bank->name.' '.($currency === 'BAM' ? 'KM' : $currency),
+                'account_number' => $draft->accountNumber, 'iban' => $draft->normalizedIban(), 'currency' => $currency,
+                'type' => $currency === 'BAM' ? 'current' : 'fx', 'overdraft_limit' => '0',
+                'opening_balance' => $draft->openingBalance, 'opening_balance_date' => Carbon::parse($draft->statementDate)->subDay()->toDateString(),
+            ]);
+            $this->audit->record('bank_account.created', $account, null, ['source' => 'statement'], 'Račun otvoren prema izvodu');
+            $created[] = $account;
+        }
+
+        return $created;
+    }
+
     /** Upis nacrta u staging, kontrole i (ako sve prođe) prihvatanje. Javno radi testova i uvoza iz drugih izvora. */
     public function stage(StatementDraft $draft, BankAccount $account, ?StoredFile $stored, ?User $user, string $source = 'upload'): Statement
     {
@@ -161,7 +216,7 @@ class StatementImportService
                 'total_debit' => $draft->totalDebit,
                 'total_credit' => $draft->totalCredit,
                 'credit_limit' => $draft->meta['credit_limit'] ?? null,
-                'credit_drawn' => $draft->meta['credit_drawn'] ?? null,
+                'credit_drawn' => $draft->meta['credit_drawn'] ?? $this->sweptLoanDebt($draft, $previous),
                 'parser' => $draft->parser,
                 'source' => $source,
                 'status' => 'staged',
@@ -187,6 +242,32 @@ class StatementImportService
 
             return $statement;
         });
+    }
+
+    /**
+     * Dug po okvirnom kreditu NLB Banja Luka. Banka svaki dan sama povuče ili vrati kredit, pa račun stane na nulu, a dug se
+     * na izvodu ne piše. Kad je na računu ostalo novca, kredit je vraćen i dug je nula; od tog dana dug je zbir povlačenja i
+     * vraćanja. Prije prvog takvog dana dug je nepoznat (null).
+     */
+    private function sweptLoanDebt(StatementDraft $draft, ?Statement $previous): ?string
+    {
+        if ($draft->parser !== 'nlb_promet_pdf_v1' || $draft->closingBalance === null) {
+            return null;
+        }
+        if (Money::cmp($draft->closingBalance, '0') > 0) {
+            return '0.0000';
+        }
+        if ($previous?->credit_drawn === null) {
+            return null;
+        }
+        $debt = $previous->credit_drawn;
+        foreach ($draft->lines as $line) {
+            if (str_contains(mb_strtolower((string) $line->description), 'okvirn')) {
+                $debt = Money::add($debt, Money::sub($line->credit ?? '0', $line->debit ?? '0'));
+            }
+        }
+
+        return Money::max('0', $debt);
     }
 
     /** Prihvatanje izvoda: transakcije po stavci, idempotentno (unique statement_line_id). */

@@ -58,20 +58,20 @@ final class NlbSarajevoPdfV1 implements StatementParser
         }
 
         $rows = $this->tableRows($text);
-        $anchors = array_keys(array_filter($rows, fn ($r) => isset($r['account'])));
+        $anchors = array_keys(array_filter($rows, fn ($r) => isset($r['no'])));
         // Neki ekstraktori prvi red naziva daju iznad reda s iznosima; tada to važi za svaku stavku.
         $nameAbove = $anchors !== [] && $anchors[0] > 0;
         $current = null;
         foreach ($rows as $i => $row) {
-            if (isset($row['account'])) {
+            if (isset($row['no'])) {
                 $current = count($draft->lines);
                 $draft->lines[] = new StatementLineDraft(bookingDate: $draft->statementDate, valueDate: $draft->statementDate,
-                    counterpartyAccount: $row['account'], debit: $row['debit'], credit: $row['credit'], raw: ['line_no' => $row['no'], 'name' => [], 'purpose' => []]);
-                if ($nameAbove && $i > 0 && ! isset($rows[$i - 1]['account'])) {
+                    counterpartyAccount: $row['account'] ?? null, debit: $row['debit'], credit: $row['credit'], raw: ['line_no' => $row['no'], 'name' => [], 'purpose' => []]);
+                if ($nameAbove && $i > 0 && ! isset($rows[$i - 1]['no'])) {
                     $this->append($draft->lines[$current], $rows[$i - 1]);
                 }
             }
-            if ($current === null || ($nameAbove && ! isset($row['account']) && isset($rows[$i + 1]['account']))) {
+            if ($current === null || ($nameAbove && ! isset($row['no']) && isset($rows[$i + 1]['no']))) {
                 continue; // red pripada sljedećoj stavci
             }
             $this->append($draft->lines[$current], $row);
@@ -106,10 +106,10 @@ final class NlbSarajevoPdfV1 implements StatementParser
                 continue;
             }
             $row = [];
-            if (preg_match('/^(\s*(\d+)\s+(\d{10,18}))(\s.*?)\s+('.self::AMOUNT.')\s+('.self::AMOUNT.')\s*$/u', $line, $m)) {
-                $row = ['no' => (int) $m[2], 'account' => $m[3], 'debit' => Money::parse($m[5]), 'credit' => Money::parse($m[6])];
+            if (preg_match('/^(\s*(\d+)(?:\s+(\d{10,18}))?)(\s.*?)\s+('.self::AMOUNT.')\s+('.self::AMOUNT.')\s*$/u', $line, $m)) {
+                $row = ['no' => (int) $m[2], 'account' => $m[3] ?: null, 'debit' => Money::parse($m[5]), 'credit' => Money::parse($m[6])];
                 $line = str_repeat(' ', mb_strlen($m[1])).$m[4];
-            } elseif (preg_match('/^(\s*(\d{10,20}))(?=\s|$)(.*)$/u', $line, $m)) {
+            } elseif (preg_match('/^(\s*(\d{10,20}(?:\/\d{2})?))(?=\s|$)(.*)$/u', $line, $m)) {
                 $row = ['order' => $m[2]];
                 $line = str_repeat(' ', mb_strlen($m[1])).$m[3];
             }
@@ -126,7 +126,12 @@ final class NlbSarajevoPdfV1 implements StatementParser
 
     private function append(StatementLineDraft $line, array $row): void
     {
-        $line->bankReference ??= $row['order'] ?? null;
+        // račun druge strane može stajati u redu ispod iznosa, a broj naloga ispod njega
+        if (isset($row['order']) && $line->counterpartyAccount === null && preg_match('/^\d{16}$/', $row['order'])) {
+            $line->counterpartyAccount = $row['order'];
+        } else {
+            $line->bankReference ??= $row['order'] ?? null;
+        }
         foreach (['name', 'purpose'] as $key) {
             array_push($line->raw[$key], ...($row[$key] ?? []));
         }

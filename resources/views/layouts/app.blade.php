@@ -12,9 +12,9 @@
 @php
     $nav = [
         ['today', 'Danas', null],
-        ['documents.index', 'Fakture', \App\Domain\Access\Permissions::DOCUMENTS_VIEW],
+        // jedan modul s dvije kartice: ko ne vidi dokumente, ulazi pravo na obaveze
+        [auth()->user()?->can(\App\Domain\Access\Permissions::DOCUMENTS_VIEW) ? 'documents.index' : 'invoices.index', 'Dobavljači', [\App\Domain\Access\Permissions::DOCUMENTS_VIEW, \App\Domain\Access\Permissions::INVOICES_VIEW], ['documents.*', 'invoices.*']],
         ['banking.index', 'Banke', \App\Domain\Access\Permissions::BANK_VIEW],
-        ['invoices.index', 'Obaveze', \App\Domain\Access\Permissions::INVOICES_VIEW],
         ['receivables.index', 'Naplata', [\App\Domain\Access\Permissions::RECEIVABLES_VIEW_ALL, \App\Domain\Access\Permissions::RECEIVABLES_VIEW_ASSIGNED, \App\Domain\Access\Permissions::INVOICES_VIEW]],
         ...(config('courier.enabled') ? [['courier.index', 'Kuriri', \App\Domain\Access\Permissions::COURIER_VIEW]] : []),
         ['plan.index', 'Plan 13 sedmica', \App\Domain\Access\Permissions::PLAN_VIEW],
@@ -34,9 +34,10 @@
         <button class="btn small menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.getElementById('sidebar').classList.toggle('open'))">Meni</button>
     </div>
         <nav class="nav" aria-label="Glavna navigacija">
-            @foreach ($nav as [$route, $label, $perm])
+            @foreach ($nav as $item)
+                @php [$route, $label, $perm] = $item; @endphp
                 @if (\Illuminate\Support\Facades\Route::has($route) && ($perm === null || (is_array($perm) ? auth()->user()?->canAny($perm) : auth()->user()?->can($perm))))
-                    <a href="{{ route($route) }}" class="{{ request()->routeIs(str_replace('.index', '', $route).'*') ? 'active' : '' }}">{{ $label }}</a>
+                    <a href="{{ route($route) }}" class="{{ request()->routeIs($item[3] ?? str_replace('.index', '', $route).'*') ? 'active' : '' }}">{{ $label }}</a>
                 @endif
             @endforeach
         </nav>

@@ -12,12 +12,13 @@ use Illuminate\Console\Command;
 
 /**
  * Ručni masovni uvoz izvoda: php artisan banking:import "D:\izvodi\*.pdf" --account=NLB KM
- * Putanja može biti fajl, folder ili glob. Svaki fajl prolazi iste kontrole kao uvoz iz mejla.
+ * Putanja može biti fajl, folder (sa svim podfolderima) ili glob. Svaki fajl prolazi iste kontrole kao uvoz iz mejla.
  */
 class BankingImportCommand extends Command
 {
     protected $signature = 'banking:import {path : fajl, folder ili glob}
         {--account= : naziv, broj računa ili IBAN računa kad ga izvod ne nosi (npr. CSV)}
+        {--create-accounts : otvori račune firme koji su na izvodima, a nema ih u aplikaciji}
         {--user= : e-mail korisnika u čije ime se uvozi}
         {--no-match : ne pokreći uparivanje transfera poslije uvoza}';
 
@@ -50,6 +51,11 @@ class BankingImportCommand extends Command
 
         $summary = ['accepted' => 0, 'needs_review' => 0, 'duplicate' => 0, 'error' => 0];
         $orgIds = [];
+        if ($this->option('create-accounts')) {
+            foreach ($service->createMissingAccounts($files) as $account) {
+                $this->info("Otvoren račun: {$account->name}");
+            }
+        }
         foreach ($service->importOrder($files) as $key) {
             $file = $files[$key];
             try {
@@ -85,7 +91,12 @@ class BankingImportCommand extends Command
     private function resolveFiles(string $path): array
     {
         if (is_dir($path)) {
-            $files = array_merge(glob(rtrim($path, '/\\').'/*.pdf') ?: [], glob(rtrim($path, '/\\').'/*.csv') ?: []);
+            $files = [];
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS)) as $file) {
+                if (in_array(strtolower($file->getExtension()), ['pdf', 'csv'], true)) {
+                    $files[] = $file->getPathname();
+                }
+            }
         } elseif (is_file($path)) {
             $files = [$path];
         } else {

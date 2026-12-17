@@ -13,7 +13,7 @@
         <h1>Dokument #{{ $document->id }}</h1>
         <span class="badge {{ ['verified' => 'ok', 'approved' => 'ok', 'rejected' => 'bad', 'duplicate' => 'bad', 'awaiting_approval' => 'warn'][$document->status] ?? '' }}">{{ $labels[$document->status] ?? $document->status }}</span>
         <span class="muted small">{{ $document->file->original_name }} · {{ $document->pages->count() }} str. · primljeno {{ $document->created_at->timezone('Europe/Sarajevo')->format('d.m.Y H:i') }} · verzija {{ $document->version }}</span>
-        <div class="actions"><a class="btn small" href="{{ route('documents.index') }}">Nazad na inbox</a></div>
+        <div class="actions"><a class="btn small" href="{{ route('documents.index') }}">Nazad na račune za provjeru</a></div>
     </div>
 
     @if ($document->isAwaitingOcr())

@@ -7,6 +7,7 @@ use App\Domain\Access\Scope;
 use App\Domain\Money\Money;
 use App\Domain\Treasury\PayrollFromStatements;
 use App\Domain\Treasury\RecurringCosts;
+use App\Domain\Treasury\RecurringSuggestions;
 use App\Models\Partner;
 use App\Models\PlanEvent;
 use App\Models\RecurringCost;
@@ -23,7 +24,7 @@ class RecurringCostsController extends Controller
 {
     public function __construct(private readonly RecurringCosts $costs) {}
 
-    public function index(Request $request, PayrollFromStatements $payroll): View
+    public function index(Request $request, PayrollFromStatements $payroll, RecurringSuggestions $suggestions): View
     {
         $user = $request->user();
         abort_unless($user->can(Permissions::PLAN_VIEW), 403);
@@ -51,6 +52,8 @@ class RecurringCostsController extends Controller
             'monthly' => $this->withWages($this->costs->monthly($visible, $today), $wages),
             'due' => $due,
             'candidates' => $canEdit && $scope->canSeeBank ? $due->mapWithKeys(fn ($e) => [$e->id => $this->costs->candidates($e)]) : collect(),
+            // prijedlozi su plaćanja s izvoda, pa ih vidi samo ko vidi banku
+            'suggestions' => $canEdit && $scope->canSeeBank ? $suggestions->list($user->organization, $today)->filter(fn ($s) => $scope->canSeePlanKind($s['kind']))->values() : collect(),
             'paid' => (clone $events)->where('status', 'realized')->orderByDesc('due_on')->limit(15)->get(),
             'covered' => (clone $events)->where('status', 'cancelled')->where('note', 'like', 'Stigla faktura%')->orderByDesc('due_on')->limit(10)->get(),
             'kinds' => array_filter(RecurringCosts::KINDS, fn ($k) => $scope->canSeePlanKind($k), ARRAY_FILTER_USE_KEY),
@@ -60,7 +63,7 @@ class RecurringCostsController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, RecurringSuggestions $suggestions): RedirectResponse
     {
         $user = $request->user();
         abort_unless($user->can(Permissions::PLAN_EDIT), 403);
@@ -73,6 +76,7 @@ class RecurringCostsController extends Controller
             'first_due_on' => ['required', 'date', 'after_or_equal:'.$this->today()->subDays(31)->toDateString(), 'before_or_equal:'.$this->today()->addYears(2)->toDateString()],
             'partner_id' => ['nullable', 'required_if:arrives_as_invoice,1', Rule::exists('partners', 'id')->where('organization_id', $user->organization_id)],
             'note' => 'nullable|string|max:255',
+            'suggestion_key' => 'nullable|string|size:64',
         ], [
             'partner_id.required_if' => 'Ako za ovaj trošak stiže faktura, izaberi dobavljača da bi se prepoznala.',
             'first_due_on.after_or_equal' => 'Prvo dospijeće može biti najviše mjesec dana unazad; starije obaveze unesi kao fakturu.',
@@ -83,9 +87,23 @@ class RecurringCostsController extends Controller
             'first_due_on' => Carbon::parse($data['first_due_on'])->toDateString(), 'amount' => $this->amount($data['amount'] ?? null), 'partner_id' => $data['partner_id'] ?? null,
             'is_estimate' => $request->boolean('is_estimate'), 'arrives_as_invoice' => $request->boolean('arrives_as_invoice'), 'note' => $data['note'] ?? null,
         ], $user);
+        if (isset($data['suggestion_key'])) {
+            $suggestions->decide($user->organization, $data['suggestion_key'], 'accepted', $user->id);
+        }
         $this->costs->sync($user->organization, $this->today());
 
         return redirect()->route('recurring.index')->with('status', 'Trošak je unesen i nalazi se u planu.');
+    }
+
+    /** Prijedlog iz izvoda nije fiksni trošak: ne nudi ga ponovo. */
+    public function dismissSuggestion(Request $request, RecurringSuggestions $suggestions): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can(Permissions::PLAN_EDIT) && Scope::forUser($user)->canSeeBank, 403);
+        $data = $request->validate(['suggestion_key' => 'required|string|size:64']);
+        $suggestions->decide($user->organization, $data['suggestion_key'], 'dismissed', $user->id);
+
+        return back()->with('status', 'Prijedlog je uklonjen.');
     }
 
     public function amountChange(Request $request, RecurringCost $cost): RedirectResponse

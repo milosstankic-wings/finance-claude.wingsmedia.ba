@@ -53,6 +53,43 @@ class DailyStatementParsersTest extends TestCase
         $this->assertStringContainsString('dugovnih', implode(' ', ParserRegistry::default()->find($text)->parse($text, [])->warnings));
     }
 
+    public function test_asa_vrsta_javnog_prihoda_ide_uz_svoju_uplatu_a_ne_u_naziv_sljedece(): void
+    {
+        $text = file_get_contents(__DIR__.'/../../Fixtures/banking/asa_v1.txt');
+        $lines = explode("\n", $text);
+        $at = array_keys(array_filter($lines, fn ($l) => str_contains($l, 'Datum: 14.01.2026') || preg_match('/^\s*14\.01\.2026\s*$/', $l)))[0];
+        array_splice($lines, $at + 1, 0, ['     Javni prihodi: Period od: 01.01.2026 Period do: 31.01.2026             Poreski broj: 0000000000000', '      Vrsta uplate: REDOVNA UPLATA', '      Vrsta prihoda: 712113-Doprinos za osiguranje']);
+        $d = ParserRegistry::default()->find($text)->parse(implode("\n", $lines), []);
+
+        $this->assertStringEndsWith('712113-Doprinos za osiguranje', $d->lines[0]->description);
+        $this->assertSame('Kupac Dva', $d->lines[1]->counterpartyName);
+    }
+
+    public function test_asa_devizni_izvod_nosi_valutu_i_obje_strane_placanja(): void
+    {
+        $text = file_get_contents(__DIR__.'/../../Fixtures/banking/asa_devizni_v1.txt');
+        $d = ParserRegistry::default()->find($text)->parse($text, []);
+
+        $this->assertSame(['3', '2026-07-13', 'USD', '0.0000', '5043.4400', '5043.4400', '0.0000'], [$d->statementNumber, $d->statementDate, $d->currency, $d->openingBalance, $d->totalDebit, $d->totalCredit, $d->closingBalance]);
+        $this->assertSame([['0.0000', '5043.4400'], ['5043.4400', '0.0000']], array_map(fn ($l) => [$l->debit, $l->credit], $d->lines));
+        $this->assertSame('STRANI, INC.', $d->lines[1]->counterpartyName);
+        $this->assertSame([], $d->warnings);
+    }
+
+    public function test_nlb_iznosi_u_dva_reda_evropski_zapis_i_nalozi_na_cekanju(): void
+    {
+        $text = file_get_contents(__DIR__.'/../../Fixtures/banking/nlb_promet_v1.txt');
+        $text = str_replace(
+            ["                4.00               0.00 3040000003/0", '1,000.00                4.00           2,334.00                                              3,330.00', '        NAPOMENA:'],
+            ["                                   0,00 3040000003/0\n                                           4,00", '1.000,00                4,00           2.334,00                                              3.330,00', "         NALOZI NA CEKANJU\n        338-690-00000000-47             251.55              0.00 5622600000000954  Uplata po fakturi\n        NAPOMENA:"], $text);
+        $d = ParserRegistry::default()->find($text)->parse($text, []);
+
+        $this->assertSame(['1000.0000', '3330.0000'], [$d->openingBalance, $d->closingBalance]);
+        $this->assertCount(4, $d->lines, 'nalog na čekanju nije promet');
+        $this->assertSame(['4.0000', '0.0000'], [$d->lines[2]->debit, $d->lines[2]->credit]);
+        $this->assertStringNotContainsString('Strana', implode(' ', array_map(fn ($l) => $l->description, $d->lines)));
+    }
+
     /** NLB KM izvod je RC4 zaštićen bez lozinke za otvaranje, a tok je ASCII85 + Flate. */
     public function test_cita_zasticen_pdf_bez_lozinke_a_odbija_onaj_s_lozinkom(): void
     {

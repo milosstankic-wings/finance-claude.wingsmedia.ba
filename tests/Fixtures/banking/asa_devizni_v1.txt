@@ -1,0 +1,29 @@
+                                                                             DEVIZNI IZVOD BROJ 3
+                                                                             Od: 13.07.2026
+       Komitent:
+                                                                              Valuta: USD
+       PRIMJER D.O.O. BRČKO
+                                                                             Račun: 134-001-00000011-58
+                                                                                             Duguje                Potražuje
+      1.     PRIMJER D.O.O. BRČKO
+                                                                                                               5,043.44 USD
+       13-07-26  Reference 1$$$,Prijenos sredstava za pokriće po ino placanju za referencu 073100000220 / STRANI, INC. R.kor:0192400109
+       13-07-26
+                 CB:  Osnov 499
+              Nalog: 1589261948284976/2 Inst:073100000220
+      /Prijenos sredstava za pokriće po ino placanju za referencu 073100000220 / STRANI, INC.
+      2.     STRANI, INC.  n                                    20600
+                                                                                        5,043.44 USD
+             Suite 101 Torr  840
+       13-07-26  Reference 1$$$,Zaduženje partije pokrićaza referencu  073100000220 R.kor:0192400109
+       13-07-26
+                 CB:  Osnov 499
+              Nalog: 1589261948285000/1 Inst:073100000220
+      /Zaduženje partije pokrićaza referencu  073100000220
+     UKUPNO ZA IZVOD                                                                   Dug.promet                Pot.promet
+                               Prethodno stanje:                    0.00
+                            Ukupno stavki duguje:  1                                       5,043.44
+                          Ukupno stavki potražuje:  1                                                             5,043.44
+                                   Novo stanje:                     0.00
+                                                     PRIMJER D.O.O. BRČKO, BA390000000000000000, DEVIZNI IZVOD BROJ 3 od: 13.07.2026
+                                  ASA Banka d.d. Sarajevo, Trg međunarodnog prijateljstva 25, 71000 Sarajevo, Bosna i Hercegovina

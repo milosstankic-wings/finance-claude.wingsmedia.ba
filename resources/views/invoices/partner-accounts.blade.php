@@ -3,7 +3,7 @@
 @section('content')
     @php $labels = ['unverified' => ['warn', 'nepotvrđen'], 'verified' => ['ok', 'potvrđen'], 'replaced' => ['muted', 'zamijenjen'], 'rejected' => ['bad', 'odbijen']]; @endphp
     <div class="page-head"><h1>Računi partnera</h1><span class="muted">promjena računa dobavljača se potvrđuje telefonom ili poznatim kontaktom, nikad mejlom; potvrđuje druga osoba</span>
-        <div class="actions"><a class="btn small" href="{{ route('invoices.index') }}">Obaveze</a></div></div>
+        <div class="actions"><a class="btn small" href="{{ route('invoices.index') }}">Nazad na Za plaćanje</a></div></div>
 
     <section class="card">
         <div class="actions-row" style="margin-bottom:.75rem">

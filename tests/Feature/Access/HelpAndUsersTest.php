@@ -28,7 +28,7 @@ class HelpAndUsersTest extends TestCase
         $this->get('/uputstvo')->assertRedirect('/login');
         $this->actingAs($this->user(Permissions::ROLE_DIREKTOR))->get('/uputstvo')->assertOk()->assertSee('Koliko poreza treba platiti');
         $this->actingAs($this->user(Permissions::ROLE_ADMINISTRACIJA))->get('/uputstvo')->assertOk()
-            ->assertSee('Šta radiš svaki dan')->assertSee('Ovdje ubacuješ račune')->assertDontSee('Koliko poreza treba platiti');
+            ->assertSee('Šta radiš svaki dan')->assertSee('Kartica „Za provjeru“')->assertDontSee('/obaveze">Obaveze')->assertDontSee('Koliko poreza treba platiti');
     }
 
     public function test_samo_direktor_otvara_nalog_zaposlenom(): void

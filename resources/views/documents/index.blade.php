@@ -1,12 +1,13 @@
 @extends('layouts.app')
-@section('title', 'Fakture')
+@section('title', 'Dobavljači')
 @section('content')
     @php
         $labels = ['received' => 'Zaprimljeno', 'recognized' => 'Prepoznato', 'verified' => 'Provjereno', 'awaiting_approval' => 'Čeka odobrenje', 'approved' => 'Odobreno', 'rejected' => 'Odbijeno', 'duplicate' => 'Duplikat', 'split' => 'Razdvojeno'];
         $badge = ['received' => 'muted', 'recognized' => '', 'verified' => 'ok', 'awaiting_approval' => 'warn', 'approved' => 'ok', 'rejected' => 'bad', 'duplicate' => 'bad', 'split' => 'muted'];
         $types = ['invoice' => 'Faktura', 'proforma' => 'Predračun', 'advance_invoice' => 'Avansna faktura', 'final_invoice' => 'Konačna faktura', 'credit_note' => 'Knjižno odobrenje', 'delivery_note' => 'Otpremnica', 'goods_receipt' => 'Prijemnica', 'customs' => 'Carinska deklaracija', 'transport' => 'Transport', 'contract' => 'Ugovor', 'statement' => 'Izvod', 'other' => 'Ostalo', 'unknown' => 'Nepoznato'];
     @endphp
-    <div class="page-head"><h1>Fakture</h1><span class="muted">Enin inbox: prijem, prepoznavanje, potvrda</span><div class="actions">@include('partials.export')</div></div>
+    <div class="page-head"><h1>Dobavljači</h1><span class="muted">novi računi: ubaci, uporedi, potvrdi</span><div class="actions">@include('partials.export')</div></div>
+    @include('partials.supplier-tabs')
 
     @can(\App\Domain\Access\Permissions::DOCUMENTS_UPLOAD)
     <form method="POST" action="{{ route('documents.store') }}" enctype="multipart/form-data" id="uploadForm">

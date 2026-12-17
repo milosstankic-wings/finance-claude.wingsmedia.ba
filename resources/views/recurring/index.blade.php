@@ -12,6 +12,25 @@
         @endforeach
     </div>
 
+    @if ($suggestions->isNotEmpty())
+    <section class="card">
+        <div class="card-title"><h2>Prijedlozi s izvoda</h2><span class="meta">ovo plaćamo skoro svaki mjesec; ispravi šta treba i klikni „Dodaj“. Dok ne dodaš, ne ulazi u plan</span></div>
+        @foreach ($suggestions as $s)
+            <div class="suggestion">
+                <div class="small muted">{{ $s['name'] }}{{ $s['purpose'] ? ' · '.$s['purpose'] : '' }}<br>Plaćeno: @foreach ($s['months'] as $m){{ $loop->first ? '' : ', ' }}{{ \Illuminate\Support\Carbon::parse($m['month'].'-01')->format('m/Y') }} {{ Money::format($m['amount'], null) }}@endforeach</div>
+                <form method="POST" action="{{ route('recurring.store') }}" class="grid grid-4">@csrf
+                    <input type="hidden" name="suggestion_key" value="{{ $s['key'] }}"><input type="hidden" name="currency" value="{{ $s['currency'] }}"><input type="hidden" name="interval_months" value="1">@if ($s['is_estimate'])<input type="hidden" name="is_estimate" value="1">@endif
+                    <div class="field"><label>Naziv<input type="text" name="name" required maxlength="120" value="{{ $s['name'] }}"></label></div>
+                    <div class="field"><label>Vrsta<select name="kind">@foreach ($kinds as $k => $l)<option value="{{ $k }}" @selected($s['kind'] === $k)>{{ $l }}</option>@endforeach</select></label></div>
+                    <div class="field"><label>{{ $s['is_estimate'] ? 'Iznos, procjena' : 'Iznos' }} ({{ $s['currency'] === 'BAM' ? 'KM' : $s['currency'] }})<input type="text" name="amount" inputmode="decimal" required value="{{ Money::format($s['amount'], null) }}"></label></div>
+                    <div class="field"><label>Sljedeće plaćanje<input type="date" name="first_due_on" required value="{{ $s['first_due_on'] }}"></label></div>
+                    <div class="actions-row"><button class="btn small primary">Dodaj</button><button class="btn small" formaction="{{ route('recurring.suggestions.dismiss') }}" formnovalidate>Nije fiksni trošak</button></div>
+                </form>
+            </div>
+        @endforeach
+    </section>
+    @endif
+
     @if ($wages !== null)
     <section class="card">
         <div class="card-title"><h2>Plate i doprinosi s izvoda</h2><span class="meta">po mjesecu isplate; naredni mjeseci su procjena po posljednjem završenom mjesecu</span></div>
