@@ -108,3 +108,13 @@
 - `connector/wf-produkcija.sql` (pogledi) i `connector/wf-korisnik.sql` (korisnik samo za čitanje), `connector/postavi.ps1` (postavljanje na server). Konektor je isproban sa zamjenskim čitanjem; SQL skripta i instalacija na pravom serveru još nisu pokretani.
 - `app:setup` i `banking:add-account` za praznu pravu aplikaciju.
 - Čeka: poseban hosting nalog i adresa za pravu aplikaciju.
+
+## Ciklus 16 (17.12.2026): izvodi za 2026 u pravoj aplikaciji
+- Čitaju se svi formati izvoda iz 2026: ASA (KM, EUR, USD), NLB Banja Luka (KM, EUR, USD, stari i novi raspored) i NLB Sarajevo. Svih 719 izvoda prolazi kontrole, uključujući slijed brojeva i salda.
+- `php artisan banking:import <folder> --create-accounts` otvara račune firme prema najstarijem izvodu i uvozi podfoldere; ponovljen uvoz ništa ne duplira.
+- NLB CMS pregledi (račun deponenata) se ne uvoze, jer je isti pazar već na KM izvodu. Za Visa Biznis Elektron nema parsera.
+- Dug po okvirnom kreditu NLB računa se od dana kad je vraćen. Kupovina deviza i plaćanje po istoj referenci su jedan trošak.
+- Fakture i Obaveze su jedan modul „Dobavljači“ s karticama „Za provjeru“ i „Za plaćanje“.
+- Fiksni troškovi: prijedlozi s izvoda (`RecurringSuggestions`), u plan ulaze tek potvrdom, odbijeni se ne nude ponovo.
+- Meni je isti kao u aplikaciji evidencije, na telefonu ladica s lijeve strane.
+- Testovi: 262 (261 prolazi, 1 preskočen).
