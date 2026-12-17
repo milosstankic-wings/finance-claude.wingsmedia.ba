@@ -1,4 +1,4 @@
-﻿/*
+/*
   Wings Finance: pogledu wf.izlazne_fakture dodaje broj predračuna iz kojeg je faktura nastala (kolona order_reference).
   Pokreće administrator baze u SSMS-u (F5). Mijenja samo pogled wf.izlazne_fakture; PANTHEON tabele i podatke ne dira.
   Konektor poslije toga sam jednom ponovo pošalje sve fakture iz 2026, sada s brojem predračuna. Ponovno pokretanje je bezbjedno.
