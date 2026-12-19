@@ -96,5 +96,6 @@ Odluka Miloša 16.12.2026: `novac.wingsmedia.ba` je na postojećem cPanel nalogu
 
 ### Izvodi iz mejla (17.12.2026)
 Hotmail preusmjerava mejlove banaka na `izvodi@novac.wingsmedia.ba`. Adresa nije nalog s lozinkom, nego prosljeđivač na skriptu `connector/primi-mejl.sh`, koja poruku snimi u `storage/app/mail/<domena>/<ime>/new`; `mail:ingest` je čita svakih 10 minuta.
-- `.env`: `MAIL_INGEST_DRIVER=maildir`, `MAIL_INGEST_MAILDIR_ROOT=<putanja>/storage/app/mail`, `MAIL_INGEST_MAILBOXES=izvodi@novac.wingsmedia.ba`, `MAIL_INGEST_BANK_SENDERS=izvodi@asabanka.ba,homebank@nlb-rs.ba`.
-- Samo ovi pošiljaoci prolaze. NLB Sarajevo ne šalje izvode mejlom: ubacuju se ručno u Banke.
+- `.env`: `MAIL_INGEST_DRIVER=maildir`, `MAIL_INGEST_MAILDIR_ROOT=<putanja>/storage/app/mail`, `MAIL_INGEST_MAILBOXES=izvodi@novac.wingsmedia.ba`, `MAIL_INGEST_BANK_SENDERS=izvodi@asabanka.ba,homebank@nlb-rs.ba,nlb_banka@nlb.ba`.
+- Samo ovi pošiljaoci prolaze. NLB Sarajevo šalje sa NLB_Banka@nlb.ba na firmin Gmail, odakle ih filter prosljeđuje na istu adresu. Gmail pri dodavanju adrese šalje poruku s brojem za potvrdu; ona stigne ovdje kao „ostalo“, a broj je u naslovu (`mail_messages.subject`) ili u samoj poruci u folderu `new`.
+- `no-replay@nlb-rs.ba` („Pregled POS transakcija“, xlsx) se ne prosljeđuje: iste prodaje su na izvodu od narednog dana, a aplikacija taj format još ne čita.
